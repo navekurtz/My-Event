@@ -366,12 +366,18 @@
 
       <!-- Invitation Card -->
       <div class="bg-white rounded-3xl shadow-lg border border-slate-200/80 overflow-hidden">
-        <!-- Optional Event / Invitation Image -->
-        <div id="guestEventImageWrapper" class="hidden w-full bg-slate-100 overflow-hidden max-h-80">
-          <img id="guestEventImage" src="" alt="תמונת הזמנה לאירוע" class="w-full h-auto max-h-80 object-cover block" />
+        <!-- Optional Event / Invitation Image (Full uncropped display) -->
+        <div id="guestEventImageWrapper" class="hidden w-full bg-slate-50 p-3 sm:p-4 border-b border-slate-100">
+          <div class="relative group">
+            <img id="guestEventImage" src="" alt="תמונת הזמנה לאירוע" class="w-full h-auto max-w-full rounded-2xl shadow-sm block mx-auto object-contain cursor-zoom-in" />
+            <button id="btnZoomInviteImg" type="button" class="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-slate-900/70 hover:bg-slate-900/90 text-white text-[11px] font-semibold backdrop-blur-xs transition flex items-center gap-1">
+              <i data-lucide="maximize-2" class="w-3 h-3"></i>
+              <span>הגדל הזמנה</span>
+            </button>
+          </div>
         </div>
         <!-- Decorative Top Banner -->
-        <div class="invite-gradient px-6 py-8 text-center text-white relative overflow-hidden">
+        <div id="guestBannerSection" class="invite-gradient px-6 py-8 text-center text-white relative overflow-hidden">
           <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-teal-50 text-xs font-semibold mb-3">
             <i data-lucide="party-popper" class="w-3.5 h-3.5"></i>
             <span>הזמנה אישית</span>
@@ -653,6 +659,14 @@
         <button id="confirmOkBtn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">אישור</button>
       </div>
     </div>
+  </div>
+
+  <!-- Fullscreen Invitation Image Lightbox -->
+  <div id="imageLightboxModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+    <button id="closeImageLightbox" type="button" aria-label="סגור הגדלה" class="absolute top-4 left-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition">
+      <i data-lucide="x" class="w-6 h-6"></i>
+    </button>
+    <img id="lightboxImage" src="" alt="הזמנה מוגדלת" class="max-w-full max-h-[90vh] w-auto h-auto rounded-2xl shadow-2xl object-contain" />
   </div>
 
   <!-- Toast Container -->
@@ -1286,12 +1300,21 @@
         const imgWrap = document.getElementById('guestEventImageWrapper');
         const imgEl = document.getElementById('guestEventImage');
         const imgUrl = (state.event.imageUrl || '').trim();
+        const bannerSec = document.getElementById('guestBannerSection');
         if (imgUrl) {
           imgEl.src = imgUrl;
           imgWrap.classList.remove('hidden');
+          if (bannerSec) {
+            bannerSec.classList.remove('py-8');
+            bannerSec.classList.add('py-5');
+          }
         } else {
           imgEl.src = '';
           imgWrap.classList.add('hidden');
+          if (bannerSec) {
+            bannerSec.classList.remove('py-5');
+            bannerSec.classList.add('py-8');
+          }
         }
 
         const mapWrap = document.getElementById('guestMapLinkWrapper');
@@ -1843,12 +1866,12 @@
                     isUploadingImage = false;
                     console.warn('Storage unavailable, falling back to compressed Firestore image:', err);
                     const smallCanvas = document.createElement('canvas');
-                    const maxSmallW = 720;
+                    const maxSmallW = 900;
                     const sScale = canvas.width > maxSmallW ? maxSmallW / canvas.width : 1;
                     smallCanvas.width = Math.round(canvas.width * sScale);
                     smallCanvas.height = Math.round(canvas.height * sScale);
                     smallCanvas.getContext('2d').drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
-                    const compressedUrl = smallCanvas.toDataURL('image/jpeg', 0.72);
+                    const compressedUrl = smallCanvas.toDataURL('image/jpeg', 0.82);
                     document.getElementById('setImageUrl').value = compressedUrl;
                     updateSettingsImagePreview(compressedUrl);
                     showToast('התמונה נדחסה ומוכנה לשמירה ב-Firestore! לחץ "שמור הגדרות"');
@@ -2031,6 +2054,23 @@
           switchTab('host');
         }
       }
+
+      // Invitation Image Lightbox
+      function openImageLightbox() {
+        const srcUrl = (state.event.imageUrl || '').trim();
+        if (!srcUrl) return;
+        document.getElementById('lightboxImage').src = srcUrl;
+        document.getElementById('imageLightboxModal').classList.remove('hidden');
+      }
+      function closeImageLightboxFn() {
+        document.getElementById('imageLightboxModal').classList.add('hidden');
+      }
+      document.getElementById('guestEventImage').addEventListener('click', openImageLightbox);
+      document.getElementById('btnZoomInviteImg').addEventListener('click', openImageLightbox);
+      document.getElementById('closeImageLightbox').addEventListener('click', closeImageLightboxFn);
+      document.getElementById('imageLightboxModal').addEventListener('click', function (e) {
+        if (e.target.id === 'imageLightboxModal') closeImageLightboxFn();
+      });
 
       // Admin Login Form
       const loginForm = document.getElementById('adminLoginForm');
