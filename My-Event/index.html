@@ -1,0 +1,2106 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>אישורי הגעה וניהול מוזמנים</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <!-- Firebase SDK (compat v10.14.1) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+  <style>
+    :root {
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    body {
+      font-family: var(--font-sans);
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+    }
+    .hero-gradient {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 48%, #0f766e 100%);
+    }
+    .invite-gradient {
+      background: linear-gradient(145deg, #0f766e 0%, #0d9488 45%, #115e59 100%);
+    }
+    .tab-btn-active {
+      background-color: #0f766e;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(15, 118, 110, 0.25);
+    }
+    .rsvp-choice-active-attending {
+      border-color: #059669 !important;
+      background-color: #ecfdf5 !important;
+      color: #065f46 !important;
+      box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2);
+    }
+    .rsvp-choice-active-maybe {
+      border-color: #d97706 !important;
+      background-color: #fffbeb !important;
+      color: #92400e !important;
+      box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.2);
+    }
+    .rsvp-choice-active-declined {
+      border-color: #e11d48 !important;
+      background-color: #fff1f2 !important;
+      color: #9f1239 !important;
+      box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.2);
+    }
+    .toast-enter {
+      animation: slideUpFade 0.25s ease-out forwards;
+    }
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header id="mainHeader" class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="calendar-check-2" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 id="headerEventTitle" class="text-sm sm:text-base font-bold text-slate-900 truncate">האירוע שלנו</h1>
+          <div class="flex items-center gap-2">
+            <p class="text-xs text-slate-500 hidden sm:block">מערכת חכמה לאישורי הגעה</p>
+            <span id="dbStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+              <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              <span>מצב מקומי</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- View Switcher -->
+      <nav class="flex items-center bg-slate-100 p-1 rounded-xl shrink-0" aria-label="מעבר תצוגה">
+        <button id="tabHostBtn" type="button" class="tab-btn-active px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>לוח ניהול</span>
+        </button>
+        <button id="tabGuestBtn" type="button" class="text-slate-600 hover:text-slate-900 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="smartphone" class="w-4 h-4"></i>
+          <span>תצוגת אורח</span>
+        </button>
+        <button id="btnAdminLogout" type="button" class="hidden mr-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 transition items-center gap-1" title="התנתק מלוח הניהול">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">התנתק</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7">
+
+    <!-- ==================== ADMIN LOGIN GATE ==================== -->
+    <section id="adminLoginView" class="hidden max-w-md mx-auto my-8 sm:my-14">
+      <div class="bg-white rounded-3xl shadow-lg border border-slate-200/80 p-6 sm:p-8 space-y-5">
+        <div class="text-center space-y-2">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-teal-600 text-white flex items-center justify-center shadow-sm">
+            <i data-lucide="shield-check" class="w-6 h-6"></i>
+          </div>
+          <h2 class="text-xl font-extrabold text-slate-900">כניסת מנהל</h2>
+          <p class="text-xs text-slate-500">התחבר עם אימייל וסיסמה כדי לנהל מוזמנים, פרטי אירוע ותמונות</p>
+        </div>
+
+        <form id="adminLoginForm" class="space-y-3.5">
+          <div>
+            <label for="loginEmail" class="block text-xs font-bold text-slate-700 mb-1">אימייל</label>
+            <input id="loginEmail" type="email" dir="ltr" required placeholder="name@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
+          </div>
+          <div>
+            <label for="loginPassword" class="block text-xs font-bold text-slate-700 mb-1">סיסמה</label>
+            <input id="loginPassword" type="password" dir="ltr" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
+          </div>
+          <p id="loginErrorMsg" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 px-3 py-2 rounded-xl"></p>
+          <button id="btnAdminLoginSubmit" type="submit" class="w-full py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            <span>התחבר ללוח הניהול</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== HOST DASHBOARD VIEW ==================== -->
+    <section id="hostView" class="space-y-6">
+
+      <!-- Event Summary Banner -->
+      <div class="hero-gradient rounded-2xl p-5 sm:p-6 text-white shadow-md">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-2">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-teal-100 text-xs font-medium">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span id="bannerDateTime">תאריך ושעה</span>
+            </div>
+            <h2 id="bannerTitle" class="text-2xl sm:text-3xl font-extrabold tracking-tight">חוגגים איתכם!</h2>
+            <p id="bannerLocation" class="text-sm text-slate-200 flex items-center gap-1.5">
+              <i data-lucide="map-pin" class="w-4 h-4 text-teal-300 shrink-0"></i>
+              <span>מיקום האירוע</span>
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btnCopyGeneralLink" type="button" class="px-4 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-teal-50 text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-2">
+              <i data-lucide="link" class="w-4 h-4 text-teal-700"></i>
+              <span>העתק קישור כללי להזמנה</span>
+            </button>
+            <button id="btnOpenSettings" type="button" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-semibold border border-white/20 transition flex items-center gap-2">
+              <i data-lucide="settings" class="w-4 h-4"></i>
+              <span>פרטי אירוע והגדרות</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs sm:text-sm font-medium text-slate-500">מאושרים (מגיעים)</span>
+            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpiAttendingPeople" class="text-2xl sm:text-3xl font-extrabold text-emerald-600">0</span>
+            <span class="text-xs text-slate-500">אורחים</span>
+          </div>
+          <p id="kpiAttendingInvites" class="text-xs text-slate-400 mt-1">0 אישורים</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs sm:text-sm font-medium text-slate-500">ממתינים לתשובה</span>
+            <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+              <i data-lucide="clock" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpiPendingPeople" class="text-2xl sm:text-3xl font-extrabold text-slate-800">0</span>
+            <span class="text-xs text-slate-500">מוזמנים</span>
+          </div>
+          <p id="kpiPendingInvites" class="text-xs text-slate-400 mt-1">0 רשומות</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs sm:text-sm font-medium text-slate-500">מתלבטים (אולי)</span>
+            <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <i data-lucide="help-circle" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpiMaybePeople" class="text-2xl sm:text-3xl font-extrabold text-amber-600">0</span>
+            <span class="text-xs text-slate-500">אורחים</span>
+          </div>
+          <p id="kpiMaybeInvites" class="text-xs text-slate-400 mt-1">0 רשומות</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs sm:text-sm font-medium text-slate-500">לא מגיעים</span>
+            <div class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+              <i data-lucide="x-circle" class="w-4 h-4"></i>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpiDeclinedPeople" class="text-2xl sm:text-3xl font-extrabold text-rose-600">0</span>
+            <span class="text-xs text-slate-500">מוזמנים</span>
+          </div>
+          <p id="kpiDeclinedInvites" class="text-xs text-slate-400 mt-1">0 רשומות</p>
+        </div>
+      </div>
+
+      <!-- Analytics Row + Quick Actions -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <!-- Chart Card -->
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-slate-800">התפלגות מוזמנים (לפי כמות אנשים)</h3>
+            <span id="totalInvitedBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">סה"כ 0</span>
+          </div>
+          <div class="relative h-56 w-full">
+            <canvas id="rsvpChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Progress & Group Breakdown Card -->
+        <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <h3 class="text-sm font-bold text-slate-800">התקדמות אישורי הגעה ומעקב תפוסה</h3>
+              <span id="responseRateLabel" class="text-xs font-bold text-teal-700">0% השיבו</span>
+            </div>
+            <p class="text-xs text-slate-500 mb-3">אחוז המוזמנים שעדכנו סטטוס הגעה מול יעד המשתתפים של האירוע</p>
+
+            <!-- Response Rate Bar -->
+            <div class="space-y-3">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-600 font-medium">שיעור מענה להזמנות</span>
+                  <span id="responseRatioText" class="text-slate-700 font-semibold">0 מתוך 0 רשומות</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div id="responseProgressBar" class="h-full bg-teal-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-600 font-medium">מאושרים מול יעד מקומות</span>
+                  <span id="capacityRatioText" class="text-slate-700 font-semibold">0 / 50</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div id="capacityProgressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Group Breakdown Pills -->
+          <div>
+            <h4 class="text-xs font-semibold text-slate-500 mb-2">מאושרים לפי קבוצות</h4>
+            <div id="groupSummaryContainer" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Guest Management Panel -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <!-- Toolbar -->
+        <div class="p-4 sm:p-5 border-b border-slate-100 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">רשימת מוזמנים ושליחת הודעות</h3>
+              <p class="text-xs text-slate-500">שלח הזמנה אישית בוואטסאפ, העתק קישור או עדכן סטטוס ישירות</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnAddGuest" type="button" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-1.5">
+                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                <span>הוסף מוזמן</span>
+              </button>
+              <button id="btnBulkImport" type="button" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="list-plus" class="w-4 h-4"></i>
+                <span>ייבוא מהיר</span>
+              </button>
+              <button id="btnSyncSheet" type="button" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                <span>סנכרן מגיליון</span>
+              </button>
+              <button id="btnPushSheet" type="button" class="px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+                <span>שמור לגיליון</span>
+              </button>
+              <button id="btnExportCsv" type="button" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5">
+                <i data-lucide="download" class="w-4 h-4"></i>
+                <span>ייצוא CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Search & Filters -->
+          <div class="flex flex-col md:flex-row gap-3">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="searchInput" type="text" placeholder="חיפוש לפי שם, טלפון או הערה..." class="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="groupFilter" aria-label="סינון לפי קבוצה" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+                <option value="all">כל הקבוצות</option>
+                <option value="משפחה">משפחה</option>
+                <option value="חברים">חברים</option>
+                <option value="עבודה">עבודה</option>
+                <option value="אחר">אחר</option>
+              </select>
+              <div id="statusFilters" class="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-status-filter="all" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition">הכל</button>
+                <button type="button" data-status-filter="attending" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">מגיעים</button>
+                <button type="button" data-status-filter="pending" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">ממתינים</button>
+                <button type="button" data-status-filter="maybe" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">אולי</button>
+                <button type="button" data-status-filter="declined" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">לא מגיעים</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Guests List (Responsive Cards on mobile / Clean Table on desktop) -->
+        <div id="guestsContainer" class="divide-y divide-slate-100">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GUEST RSVP VIEW ==================== -->
+    <section id="guestView" class="hidden max-w-xl mx-auto space-y-4">
+
+      <!-- Preview Bar (Shown when switching from Host Dashboard) -->
+      <div id="previewBanner" class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2 text-amber-900 text-xs font-semibold">
+          <i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+          <span>מצב תצוגה מקדימה — בדוק את הטופס כאורח:</span>
+        </div>
+        <select id="previewGuestSelect" aria-label="בחר אורח לתצוגה מקדימה" class="px-3 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-400">
+          <!-- Populated dynamically -->
+        </select>
+      </div>
+
+      <!-- Invitation Card -->
+      <div class="bg-white rounded-3xl shadow-lg border border-slate-200/80 overflow-hidden">
+        <!-- Optional Event / Invitation Image -->
+        <div id="guestEventImageWrapper" class="hidden w-full bg-slate-100 overflow-hidden max-h-80">
+          <img id="guestEventImage" src="" alt="תמונת הזמנה לאירוע" class="w-full h-auto max-h-80 object-cover block" />
+        </div>
+        <!-- Decorative Top Banner -->
+        <div class="invite-gradient px-6 py-8 text-center text-white relative overflow-hidden">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-teal-50 text-xs font-semibold mb-3">
+            <i data-lucide="party-popper" class="w-3.5 h-3.5"></i>
+            <span>הזמנה אישית</span>
+          </div>
+          <h2 id="guestEventTitle" class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">חוגגים איתכם!</h2>
+          <p id="guestEventMessage" class="text-sm text-teal-50/95 max-w-md mx-auto leading-relaxed">נשמח מאוד לראותכם חוגגים איתנו!</p>
+
+          <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+              <span id="guestEventDate">תאריך</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15">
+              <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+              <span id="guestEventTime">שעה</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15">
+              <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+              <span id="guestEventLocation">מיקום</span>
+            </span>
+          </div>
+
+          <div id="guestMapLinkWrapper" class="mt-3 hidden">
+            <a id="guestMapLink" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-bold text-white underline underline-offset-4 hover:text-teal-200">
+              <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+              <span>ניווט למיקום האירוע</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- RSVP Form Body -->
+        <div id="rsvpFormContainer" class="p-6 sm:p-7 space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="rsvpName" class="block text-xs font-bold text-slate-700 mb-1.5">שם מלא *</label>
+              <input id="rsvpName" type="text" placeholder="לדוגמה: נועה ודניאל לוי" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
+            </div>
+            <div>
+              <label for="rsvpPhone" class="block text-xs font-bold text-slate-700 mb-1.5">טלפון נייד</label>
+              <input id="rsvpPhone" type="tel" dir="ltr" placeholder="050-0000000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
+            </div>
+          </div>
+
+          <!-- Attendance Choice -->
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-2">האם תגיעו לאירוע? *</label>
+            <div class="grid grid-cols-3 gap-2.5">
+              <button type="button" data-rsvp-choice="attending" class="rsvp-choice-btn p-3 rounded-2xl border-2 border-slate-200 hover:border-emerald-300 transition flex flex-col items-center gap-1.5 text-slate-700">
+                <span class="text-xl">🎉</span>
+                <span class="text-xs sm:text-sm font-bold">מגיע/ה</span>
+              </button>
+              <button type="button" data-rsvp-choice="maybe" class="rsvp-choice-btn p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-300 transition flex flex-col items-center gap-1.5 text-slate-700">
+                <span class="text-xl">🤔</span>
+                <span class="text-xs sm:text-sm font-bold">אולי</span>
+              </button>
+              <button type="button" data-rsvp-choice="declined" class="rsvp-choice-btn p-3 rounded-2xl border-2 border-slate-200 hover:border-rose-300 transition flex flex-col items-center gap-1.5 text-slate-700">
+                <span class="text-xl">😢</span>
+                <span class="text-xs sm:text-sm font-bold">לא אוכל</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Headcount Stepper -->
+          <div id="rsvpCountSection" class="bg-slate-50 rounded-2xl p-4 border border-slate-100 flex items-center justify-between">
+            <div>
+              <p class="text-sm font-bold text-slate-800">כמה אורחים מגיעים?</p>
+              <p class="text-xs text-slate-500">כולל אותך ומלווים / ילדים</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <button id="rsvpCountMinus" type="button" aria-label="הפחת כמות" class="w-10 h-10 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 font-bold text-lg flex items-center justify-center shadow-sm transition">-</button>
+              <span id="rsvpCountDisplay" class="w-8 text-center text-xl font-extrabold text-teal-700">2</span>
+              <button id="rsvpCountPlus" type="button" aria-label="הוסף כמות" class="w-10 h-10 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 font-bold text-lg flex items-center justify-center shadow-sm transition">+</button>
+            </div>
+          </div>
+
+          <!-- Notes / Dietary -->
+          <div>
+            <label for="rsvpNotes" class="block text-xs font-bold text-slate-700 mb-1.5">הערות, רגישויות או ברכה (אופציונלי)</label>
+            <input id="rsvpNotes" type="text" placeholder="לדוגמה: צמחוני, ללא גלוטן, מגיעים עם עגלה..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
+          </div>
+
+          <p id="rsvpErrorMsg" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 px-3 py-2 rounded-xl"></p>
+
+          <button id="btnSubmitRsvp" type="button" class="w-full py-3.5 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm sm:text-base shadow-md transition flex items-center justify-center gap-2">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span>שלח אישור הגעה</span>
+          </button>
+        </div>
+
+        <!-- RSVP Success State -->
+        <div id="rsvpSuccessContainer" class="hidden p-8 text-center space-y-4">
+          <div id="rsvpSuccessIcon" class="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl">🎉</div>
+          <h3 id="rsvpSuccessTitle" class="text-xl font-extrabold text-slate-900">איזה כיף! אישור ההגעה נקלט</h3>
+          <p id="rsvpSuccessSummary" class="text-sm text-slate-600 max-w-sm mx-auto"></p>
+          <div class="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+            <button id="btnEditMyRsvp" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">עדכן תשובה</button>
+            <button id="btnBackToHost" type="button" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition">צפה בעדכון בלוח הניהול</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Add / Edit Guest Modal -->
+  <div id="guestModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="guestModalTitle" class="text-base font-bold text-slate-900">הוספת מוזמן חדש</h3>
+        <button id="closeGuestModal" type="button" aria-label="סגור" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-3.5">
+        <input id="editGuestId" type="hidden" />
+        <div>
+          <label for="mGuestName" class="block text-xs font-bold text-slate-700 mb-1">שם המוזמן / משפחה *</label>
+          <input id="mGuestName" type="text" placeholder="לדוגמה: משפחת כהן" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="mGuestPhone" class="block text-xs font-bold text-slate-700 mb-1">טלפון (לוואטסאפ)</label>
+            <input id="mGuestPhone" type="tel" dir="ltr" placeholder="050-1234567" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+          <div>
+            <label for="mGuestGroup" class="block text-xs font-bold text-slate-700 mb-1">קבוצה</label>
+            <select id="mGuestGroup" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+              <option value="משפחה">משפחה</option>
+              <option value="חברים">חברים</option>
+              <option value="עבודה">עבודה</option>
+              <option value="אחר">אחר</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="mGuestInvited" class="block text-xs font-bold text-slate-700 mb-1">כמות מוזמנים</label>
+            <input id="mGuestInvited" type="number" min="1" max="20" value="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+          <div>
+            <label for="mGuestStatus" class="block text-xs font-bold text-slate-700 mb-1">סטטוס הגעה</label>
+            <select id="mGuestStatus" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30">
+              <option value="pending">ממתין לתשובה</option>
+              <option value="attending">מגיע/ה</option>
+              <option value="maybe">אולי</option>
+              <option value="declined">לא מגיע/ה</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="mGuestNotes" class="block text-xs font-bold text-slate-700 mb-1">הערות / רגישויות</label>
+          <input id="mGuestNotes" type="text" placeholder="צמחוני, כיסא תינוק וכו'..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+        </div>
+        <p id="mGuestError" class="hidden text-xs font-semibold text-rose-600"></p>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="cancelGuestModal" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold">ביטול</button>
+        <button id="saveGuestModal" type="button" class="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-sm">שמור מוזמן</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk Import Modal -->
+  <div id="bulkModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 sm:p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-bold text-slate-900">ייבוא מהיר של רשימת מוזמנים</h3>
+        <button id="closeBulkModal" type="button" aria-label="סגור" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        הדבק שורה לכל מוזמן בפורמט: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">שם, טלפון, כמות, קבוצה</code> (רק השם חובה).
+      </p>
+      <textarea id="bulkTextarea" rows="6" placeholder="דנה לוי, 052-1112233, 2, חברים&#10;יוסי ישראלי, 054-9998877, 4, משפחה&#10;רון שחר" class="w-full p-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30"></textarea>
+      <div class="flex items-center justify-end gap-2">
+        <button id="cancelBulkModal" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold">ביטול</button>
+        <button id="runBulkImport" type="button" class="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-sm">ייבא לרשימה</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Event Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 sm:p-6 space-y-4 my-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-bold text-slate-900">פרטי האירוע והגדרות שיתוף</h3>
+        <button id="closeSettingsModal" type="button" aria-label="סגור" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-3.5 max-h-[65vh] overflow-y-auto pl-1">
+        <div>
+          <label for="setTitle" class="block text-xs font-bold text-slate-700 mb-1">שם האירוע</label>
+          <input id="setTitle" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="setDate" class="block text-xs font-bold text-slate-700 mb-1">תאריך</label>
+            <input id="setDate" type="date" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+          <div>
+            <label for="setTime" class="block text-xs font-bold text-slate-700 mb-1">שעה</label>
+            <input id="setTime" type="time" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label for="setLocation" class="block text-xs font-bold text-slate-700 mb-1">מיקום / אולם</label>
+            <input id="setLocation" type="text" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+          <div>
+            <label for="setCapacity" class="block text-xs font-bold text-slate-700 mb-1">יעד אורחים</label>
+            <input id="setCapacity" type="number" min="1" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+        </div>
+        <div>
+          <label for="setMapUrl" class="block text-xs font-bold text-slate-700 mb-1">קישור לניווט (Waze / Google Maps - אופציונלי)</label>
+          <input id="setMapUrl" type="url" dir="ltr" placeholder="https://waze.com/ul?..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+        </div>
+        <div>
+          <label for="setMessage" class="block text-xs font-bold text-slate-700 mb-1">הודעת הזמנה לאורחים</label>
+          <textarea id="setMessage" rows="2" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30"></textarea>
+        </div>
+        <div class="pt-2 border-t border-slate-100 space-y-2">
+          <label for="setImageUrl" class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="image" class="w-3.5 h-3.5 text-teal-600"></i>
+            <span>תמונת הזמנה / תמונת אירוע (אופציונלי)</span>
+          </label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="setImageUrl" type="text" dir="ltr" placeholder="invite.jpg או https://..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+            <label for="setImageFile" class="cursor-pointer px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold text-center transition shrink-0">
+              העלה תמונה מהמכשיר
+              <input id="setImageFile" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+          <div id="setImagePreviewWrap" class="hidden flex items-center justify-between gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
+            <img id="setImagePreview" src="" alt="תצוגה מקדימה" class="h-12 w-20 object-cover rounded-lg" />
+            <button id="btnRemoveEventImage" type="button" class="text-xs font-bold text-rose-600 hover:text-rose-700 px-2 py-1">הסר תמונה</button>
+          </div>
+          <p class="text-[11px] text-slate-500">טיפ ל-Netlify: שים תמונה בשם <code class="bg-slate-100 px-1 rounded">invite.jpg</code> באותה תיקייה של <code class="bg-slate-100 px-1 rounded">index.html</code> וכתוב כאן <code class="bg-slate-100 px-1 rounded">invite.jpg</code>.</p>
+        </div>
+        <div class="pt-2 border-t border-slate-100 space-y-2.5">
+          <p class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="globe" class="w-3.5 h-3.5 text-teal-600"></i>
+            <span>חיבור לשליחה אמיתית לאורחים (אופציונלי)</span>
+          </p>
+          <div>
+            <label for="setBaseUrl" class="block text-xs font-medium text-slate-600 mb-1">כתובת הקישור שתצורף להודעות וואטסאפ (אם תארח את הדף ברשת)</label>
+            <input id="setBaseUrl" type="url" dir="ltr" placeholder="https://your-event-link.com" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+          <div>
+            <label for="setWebhookUrl" class="block text-xs font-medium text-slate-600 mb-1">Webhook URL לסנכרון אוטומטי (Google Apps Script / n8n / Make)</label>
+            <input id="setWebhookUrl" type="url" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30" />
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+          <span class="text-xs text-slate-500">רוצה להתחיל מרשימה נקייה?</span>
+          <button id="btnClearAllGuests" type="button" class="text-xs font-bold text-rose-600 hover:text-rose-700 underline underline-offset-2">נקה רשימת מוזמנים לדוגמה</button>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+        <button id="cancelSettingsModal" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold">ביטול</button>
+        <button id="saveSettingsModal" type="button" class="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-sm">שמור הגדרות</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4">
+      <h3 id="confirmTitle" class="text-base font-bold text-slate-900">אישור מחיקה</h3>
+      <p id="confirmBody" class="text-sm text-slate-600">האם אתה בטוח?</p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="confirmCancelBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">ביטול</button>
+        <button id="confirmOkBtn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">אישור</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      // ============================================================
+      // הגדרות חיבור ל-Firebase (הדבק כאן את הערכים מפרויקט Firebase שלך)
+      // ============================================================
+      const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyBCiBltpDQMCd6QZ6569NoYqSLiHCZydu4",
+        authDomain: "eventdb-51a5b.firebaseapp.com",
+        projectId: "eventdb-51a5b",
+        storageBucket: "eventdb-51a5b.firebasestorage.app",
+        messagingSenderId: "92883475090",
+        appId: "1:92883475090:web:b199c783c2129751ed244b",
+        measurementId: "G-1KG6MCD2MC"
+      };
+      const EVENT_DOC_ID = 'main';
+      // ============================================================
+
+      const STORAGE_KEY = 'smart_event_rsvp_v1';
+      let fbApp = null;
+      let fbDb = null;
+      let fbAuth = null;
+      let fbStorage = null;
+      let fbUser = null;
+      let fbEnabled = false;
+      let unsubEvent = null;
+      let unsubGuests = null;
+      let isUploadingImage = false;
+
+      const defaultState = {
+        event: {
+          title: 'חוגגים איתכם! 🎉',
+          date: '2027-01-15',
+          time: '19:30',
+          location: 'גן האירועים הירוק, כרמיאל',
+          mapUrl: '',
+          imageUrl: '',
+          capacity: 40,
+          message: 'איזה כיף להזמין אתכם לחגוג איתנו! אשרו הגעה בלחיצה כדי שנוכל להיערך כמו שצריך.',
+          baseUrl: '',
+          webhookUrl: 'https://script.google.com/macros/s/AKfycby3DRT2nIOUmTR4RxLCKy9DJ6hr1wpfgNA5o923R889n7cFEfG7vdzglaMkaoTr0TX6cA/exec'
+        },
+        guests: [
+          { id: 'g1', name: 'נועה ודניאל לוי', phone: '050-4123456', group: 'חברים', invitedCount: 2, confirmedCount: 2, status: 'attending', notes: 'צמחוני אחד', updatedAt: 'היום 10:15' },
+          { id: 'g2', name: 'משפחת אברהמי', phone: '052-8877665', group: 'משפחה', invitedCount: 4, confirmedCount: 4, status: 'attending', notes: 'צריכים כיסא תינוק', updatedAt: 'היום 09:40' },
+          { id: 'g3', name: 'עומר כהן', phone: '054-3322110', group: 'עבודה', invitedCount: 2, confirmedCount: 0, status: 'pending', notes: '', updatedAt: '' },
+          { id: 'g4', name: 'שירה מזרחי', phone: '050-7766554', group: 'חברים', invitedCount: 2, confirmedCount: 2, status: 'maybe', notes: 'בודקת סידור לילדים', updatedAt: 'אתמול 20:10' },
+          { id: 'g5', name: 'איתי ברק', phone: '053-9988776', group: 'עבודה', invitedCount: 1, confirmedCount: 1, status: 'attending', notes: '', updatedAt: 'אתמול 18:30' },
+          { id: 'g6', name: 'מאיה ויונתן שפירא', phone: '052-4455667', group: 'משפחה', invitedCount: 3, confirmedCount: 0, status: 'declined', notes: 'נמצאים בחו"ל, מזל טוב!', updatedAt: 'אתמול 14:22' },
+          { id: 'g7', name: 'רוני גולן', phone: '054-6655443', group: 'חברים', invitedCount: 2, confirmedCount: 0, status: 'pending', notes: '', updatedAt: '' }
+        ]
+      };
+
+      let state = loadState();
+      let activeTab = 'host';
+      let guestLockedMode = false;
+      let statusFilter = 'all';
+      let groupFilter = 'all';
+      let searchQuery = '';
+      let chartInstance = null;
+
+      // Guest preview form state
+      let previewGuestId = 'new';
+      let rsvpSelectedStatus = 'attending';
+      let rsvpCount = 2;
+      let pendingConfirmAction = null;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.event && Array.isArray(parsed.guests)) {
+              if (!parsed.event.webhookUrl || !String(parsed.event.webhookUrl).trim()) {
+                parsed.event.webhookUrl = defaultState.event.webhookUrl;
+              }
+              return parsed;
+            }
+          }
+        } catch (e) {
+          // Storage disabled in sandbox
+        }
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignore storage errors
+        }
+      }
+
+      function isFirebaseConfigured() {
+        return Boolean(
+          FIREBASE_CONFIG &&
+          FIREBASE_CONFIG.apiKey &&
+          FIREBASE_CONFIG.projectId &&
+          FIREBASE_CONFIG.apiKey.indexOf('PASTE_') !== 0 &&
+          typeof firebase !== 'undefined'
+        );
+      }
+
+      function updateDbBadge(mode) {
+        const badge = document.getElementById('dbStatusBadge');
+        if (!badge) return;
+        if (mode === 'connected') {
+          badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>Firebase חי</span>';
+        } else if (mode === 'error') {
+          badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>שגיאת חיבור</span>';
+        } else {
+          badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span><span>מצב מקומי</span>';
+        }
+      }
+
+      function initFirebase() {
+        if (!isFirebaseConfigured()) {
+          fbEnabled = false;
+          updateDbBadge('local');
+          return false;
+        }
+        try {
+          fbApp = firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
+          fbDb = firebase.firestore();
+          fbAuth = firebase.auth();
+          fbStorage = typeof firebase.storage === 'function' && FIREBASE_CONFIG.storageBucket ? firebase.storage() : null;
+          fbEnabled = true;
+          updateDbBadge('connected');
+          startEventListener();
+          return true;
+        } catch (err) {
+          console.error('Firebase init error:', err);
+          fbEnabled = false;
+          updateDbBadge('error');
+          return false;
+        }
+      }
+
+      function startEventListener() {
+        if (!fbEnabled || !fbDb) return;
+        if (unsubEvent) unsubEvent();
+        unsubEvent = fbDb.collection('events').doc(EVENT_DOC_ID).onSnapshot(
+          function (doc) {
+            if (doc.exists) {
+              const data = doc.data() || {};
+              state.event = Object.assign({}, state.event, data);
+              saveState();
+              renderHeaderAndBanner();
+              if (activeTab === 'guest') {
+                loadGuestIntoRsvpForm(previewGuestId, true);
+              } else {
+                renderStatsAndChart();
+              }
+            }
+          },
+          function (err) {
+            console.warn('Event listener error:', err);
+            updateDbBadge('error');
+          }
+        );
+      }
+
+      function startGuestsListener() {
+        if (!fbEnabled || !fbDb) return;
+        if (unsubGuests) unsubGuests();
+        unsubGuests = fbDb.collection('guests').orderBy('createdAt', 'desc').onSnapshot(
+          function (snapshot) {
+            const list = [];
+            snapshot.forEach(function (doc) {
+              const d = doc.data() || {};
+              list.push({
+                id: doc.id,
+                name: d.name || '',
+                phone: d.phone || '',
+                group: d.group || 'חברים',
+                invitedCount: Number(d.invitedCount) || 1,
+                confirmedCount: Number(d.confirmedCount) || 0,
+                status: d.status || 'pending',
+                notes: d.notes || '',
+                updatedAt: d.updatedAt || '',
+                createdAt: d.createdAt || 0
+              });
+            });
+            state.guests = list;
+            saveState();
+            if (activeTab === 'host') {
+              renderAll();
+            } else {
+              renderGuestPreviewSelector();
+            }
+          },
+          function (err) {
+            console.warn('Guests listener error:', err);
+            if (err && err.code === 'permission-denied') {
+              showToast('אין הרשאת קריאה לרשימת המוזמנים — בדוק התחברות ו-Firestore Rules', 'error');
+            }
+          }
+        );
+      }
+
+      function stopGuestsListener() {
+        if (unsubGuests) {
+          unsubGuests();
+          unsubGuests = null;
+        }
+      }
+
+      function dbSaveGuest(guest) {
+        if (!fbEnabled || !fbDb) return Promise.resolve();
+        const docData = {
+          id: guest.id,
+          name: guest.name || '',
+          phone: guest.phone || '',
+          group: guest.group || 'חברים',
+          invitedCount: Number(guest.invitedCount) || 1,
+          confirmedCount: Number(guest.confirmedCount) || 0,
+          status: guest.status || 'pending',
+          notes: guest.notes || '',
+          updatedAt: guest.updatedAt || formatTimestamp(),
+          createdAt: guest.createdAt || Date.now()
+        };
+        return fbDb.collection('guests').doc(guest.id).set(docData, { merge: true }).catch(function (err) {
+          console.error('dbSaveGuest error:', err);
+          showToast('שגיאה בשמירת המוזמן ב-Firebase', 'error');
+        });
+      }
+
+      function dbDeleteGuest(id) {
+        if (!fbEnabled || !fbDb) return Promise.resolve();
+        return fbDb.collection('guests').doc(id).delete().catch(function (err) {
+          console.error('dbDeleteGuest error:', err);
+          showToast('שגיאה במחיקת המוזמן מ-Firebase', 'error');
+        });
+      }
+
+      function dbSaveEvent() {
+        if (!fbEnabled || !fbDb) return Promise.resolve();
+        const eventData = {
+          title: state.event.title || '',
+          date: state.event.date || '',
+          time: state.event.time || '',
+          location: state.event.location || '',
+          mapUrl: state.event.mapUrl || '',
+          imageUrl: state.event.imageUrl || '',
+          capacity: Number(state.event.capacity) || 40,
+          message: state.event.message || '',
+          baseUrl: state.event.baseUrl || '',
+          webhookUrl: state.event.webhookUrl || '',
+          updatedAt: new Date().toISOString()
+        };
+        return fbDb.collection('events').doc(EVENT_DOC_ID).set(eventData, { merge: true }).catch(function (err) {
+          console.error('dbSaveEvent error:', err);
+          showToast('שגיאה בשמירת פרטי האירוע ב-Firebase', 'error');
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatHebrewDate(isoDate) {
+        if (!isoDate) return 'לא נקבע תאריך';
+        const parts = isoDate.split('-');
+        if (parts.length !== 3) return isoDate;
+        return parts[2] + '.' + parts[1] + '.' + parts[0];
+      }
+
+      function formatTimestamp() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        return 'עודכן ' + hh + ':' + mm;
+      }
+
+      function normalizeIsraeliPhone(phone) {
+        const digits = String(phone || '').replace(/\D/g, '');
+        if (!digits) return '';
+        if (digits.startsWith('972')) return digits;
+        if (digits.startsWith('0')) return '972' + digits.slice(1);
+        return digits;
+      }
+
+      function buildShareLink(guestId) {
+        const customBase = (state.event.baseUrl || '').trim().split('#')[0].split('?')[0];
+        let base = customBase;
+        if (!base) {
+          const loc = window.location.href.split('#')[0].split('?')[0];
+          base = loc.startsWith('http') ? loc : 'https://my-event-rsvp.example';
+        }
+        base = base.replace(/\/$/, '');
+        return guestId ? base + '/#rsvp=' + encodeURIComponent(guestId) : base + '/#rsvp';
+      }
+
+      function buildInviteMessage(guest) {
+        const greeting = guest ? 'היי ' + guest.name + '! ' : 'היי! ';
+        const dateStr = formatHebrewDate(state.event.date);
+        const timeStr = state.event.time || '';
+        const link = buildShareLink(guest ? guest.id : null);
+        return (
+          greeting +
+          'נשמח מאוד לראותכם ב' + state.event.title + '\n' +
+          '📅 ' + dateStr + (timeStr ? ' | ⏰ ' + timeStr : '') + '\n' +
+          '📍 ' + state.event.location + '\n\n' +
+          'לאישור הגעה מהיר לחצו כאן:\n' + link
+        );
+      }
+
+      function copyToClipboard(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            showToast(successMsg || 'הועתק ללוח!');
+          }).catch(function () {
+            fallbackCopy(text, successMsg);
+          });
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg || 'הועתק ללוח!');
+        } catch (e) {
+          showToast('לא ניתן להעתיק אוטומטית', 'error');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function showToast(message, type) {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const bg = type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
+        el.className = 'toast-enter ' + bg + ' text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 pointer-events-auto';
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(function () {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s';
+          setTimeout(function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+          }, 260);
+        }, 2600);
+      }
+
+      function getStatusMeta(status) {
+        switch (status) {
+          case 'attending':
+            return { label: 'מגיע/ה', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' };
+          case 'maybe':
+            return { label: 'אולי', badge: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' };
+          case 'declined':
+            return { label: 'לא מגיע/ה', badge: 'bg-rose-50 text-rose-700 border-rose-200', dot: 'bg-rose-500' };
+          default:
+            return { label: 'ממתין', badge: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' };
+        }
+      }
+
+      function computeStats() {
+        const stats = {
+          attendingPeople: 0, attendingInvites: 0,
+          pendingPeople: 0, pendingInvites: 0,
+          maybePeople: 0, maybeInvites: 0,
+          declinedPeople: 0, declinedInvites: 0,
+          totalInvitedPeople: 0,
+          totalInvites: state.guests.length,
+          respondedInvites: 0,
+          byGroup: { 'משפחה': 0, 'חברים': 0, 'עבודה': 0, 'אחר': 0 }
+        };
+
+        state.guests.forEach(function (g) {
+          const inv = Number(g.invitedCount) || 1;
+          const conf = Number(g.confirmedCount) || 0;
+          stats.totalInvitedPeople += inv;
+
+          if (g.status === 'attending') {
+            const count = conf > 0 ? conf : inv;
+            stats.attendingPeople += count;
+            stats.attendingInvites += 1;
+            stats.respondedInvites += 1;
+            const grp = stats.byGroup.hasOwnProperty(g.group) ? g.group : 'אחר';
+            stats.byGroup[grp] += count;
+          } else if (g.status === 'maybe') {
+            stats.maybePeople += (conf > 0 ? conf : inv);
+            stats.maybeInvites += 1;
+            stats.respondedInvites += 1;
+          } else if (g.status === 'declined') {
+            stats.declinedPeople += inv;
+            stats.declinedInvites += 1;
+            stats.respondedInvites += 1;
+          } else {
+            stats.pendingPeople += inv;
+            stats.pendingInvites += 1;
+          }
+        });
+
+        return stats;
+      }
+
+      function renderHeaderAndBanner() {
+        document.getElementById('headerEventTitle').textContent = state.event.title;
+        document.getElementById('bannerTitle').textContent = state.event.title;
+        document.getElementById('bannerDateTime').textContent =
+          formatHebrewDate(state.event.date) + (state.event.time ? ' • ' + state.event.time : '');
+        document.getElementById('bannerLocation').querySelector('span').textContent = state.event.location || 'מיקום טרם נקבע';
+      }
+
+      function renderStatsAndChart() {
+        const s = computeStats();
+        document.getElementById('kpiAttendingPeople').textContent = s.attendingPeople;
+        document.getElementById('kpiAttendingInvites').textContent = s.attendingInvites + ' אישורים';
+        document.getElementById('kpiPendingPeople').textContent = s.pendingPeople;
+        document.getElementById('kpiPendingInvites').textContent = s.pendingInvites + ' רשומות';
+        document.getElementById('kpiMaybePeople').textContent = s.maybePeople;
+        document.getElementById('kpiMaybeInvites').textContent = s.maybeInvites + ' רשומות';
+        document.getElementById('kpiDeclinedPeople').textContent = s.declinedPeople;
+        document.getElementById('kpiDeclinedInvites').textContent = s.declinedInvites + ' רשומות';
+
+        document.getElementById('totalInvitedBadge').textContent = 'סה"כ ' + s.totalInvitedPeople + ' מוזמנים';
+
+        const respRate = s.totalInvites > 0 ? Math.round((s.respondedInvites / s.totalInvites) * 100) : 0;
+        document.getElementById('responseRateLabel').textContent = respRate + '% השיבו';
+        document.getElementById('responseRatioText').textContent = s.respondedInvites + ' מתוך ' + s.totalInvites + ' רשומות';
+        document.getElementById('responseProgressBar').style.width = respRate + '%';
+
+        const cap = Math.max(1, Number(state.event.capacity) || 1);
+        const capPct = Math.min(100, Math.round((s.attendingPeople / cap) * 100));
+        document.getElementById('capacityRatioText').textContent = s.attendingPeople + ' / ' + cap + ' אורחים';
+        document.getElementById('capacityProgressBar').style.width = capPct + '%';
+
+        // Group breakdown
+        const groupContainer = document.getElementById('groupSummaryContainer');
+        const groupColors = {
+          'משפחה': 'bg-teal-50 text-teal-800 border-teal-100',
+          'חברים': 'bg-indigo-50 text-indigo-800 border-indigo-100',
+          'עבודה': 'bg-sky-50 text-sky-800 border-sky-100',
+          'אחר': 'bg-slate-50 text-slate-700 border-slate-200'
+        };
+        groupContainer.innerHTML = Object.keys(s.byGroup).map(function (grp) {
+          return (
+            '<div class="rounded-xl border px-3 py-2 flex items-center justify-between ' + groupColors[grp] + '">' +
+              '<span class="text-xs font-semibold">' + grp + '</span>' +
+              '<span class="text-sm font-extrabold">' + s.byGroup[grp] + '</span>' +
+            '</div>'
+          );
+        }).join('');
+
+        // Chart.js
+        const ctx = document.getElementById('rsvpChart');
+        if (!ctx || typeof Chart === 'undefined') return;
+        const dataVals = [s.attendingPeople, s.pendingPeople, s.maybePeople, s.declinedPeople];
+        const hasAny = dataVals.some(function (v) { return v > 0; });
+
+        if (chartInstance) {
+          chartInstance.data.datasets[0].data = hasAny ? dataVals : [1];
+          chartInstance.data.datasets[0].backgroundColor = hasAny
+            ? ['#10b981', '#94a3b8', '#f59e0b', '#f43f5e']
+            : ['#e2e8f0'];
+          chartInstance.data.labels = hasAny
+            ? ['מגיעים', 'ממתינים', 'אולי', 'לא מגיעים']
+            : ['אין מוזמנים עדיין'];
+          chartInstance.update();
+        } else {
+          chartInstance = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+              labels: hasAny ? ['מגיעים', 'ממתינים', 'אולי', 'לא מגיעים'] : ['אין מוזמנים עדיין'],
+              datasets: [{
+                data: hasAny ? dataVals : [1],
+                backgroundColor: hasAny ? ['#10b981', '#94a3b8', '#f59e0b', '#f43f5e'] : ['#e2e8f0'],
+                borderWidth: 2,
+                borderColor: '#ffffff',
+                hoverOffset: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '64%',
+              plugins: {
+                legend: {
+                  position: 'bottom',
+                  rtl: true,
+                  labels: {
+                    usePointStyle: true,
+                    boxWidth: 8,
+                    padding: 12,
+                    font: { size: 11, family: 'Inter, sans-serif' }
+                  }
+                }
+              }
+            }
+          });
+        }
+      }
+
+      function renderGuestsList() {
+        const container = document.getElementById('guestsContainer');
+        const q = searchQuery.trim().toLowerCase();
+
+        const filtered = state.guests.filter(function (g) {
+          if (statusFilter !== 'all' && g.status !== statusFilter) return false;
+          if (groupFilter !== 'all' && g.group !== groupFilter) return false;
+          if (q) {
+            const hay = (g.name + ' ' + g.phone + ' ' + g.notes + ' ' + g.group).toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+
+        if (filtered.length === 0) {
+          container.innerHTML =
+            '<div class="p-10 text-center space-y-2">' +
+              '<p class="text-sm font-bold text-slate-700">לא נמצאו מוזמנים תואמים</p>' +
+              '<p class="text-xs text-slate-500">נסה לשנות את הסינון או להוסיף מוזמנים חדשים לרשימה.</p>' +
+            '</div>';
+          return;
+        }
+
+        container.innerHTML = filtered.map(function (g) {
+          const meta = getStatusMeta(g.status);
+          const activeCount = g.status === 'attending' || g.status === 'maybe'
+            ? (g.confirmedCount > 0 ? g.confirmedCount : g.invitedCount)
+            : g.invitedCount;
+          const waPhone = normalizeIsraeliPhone(g.phone);
+          const waHref = waPhone
+            ? 'https://wa.me/' + waPhone + '?text=' + encodeURIComponent(buildInviteMessage(g))
+            : 'https://wa.me/?text=' + encodeURIComponent(buildInviteMessage(g));
+
+          return (
+            '<div class="p-4 sm:px-5 hover:bg-slate-50/80 transition flex flex-col lg:flex-row lg:items-center justify-between gap-3.5" data-guest-row="' + escapeHtml(g.id) + '">' +
+              '<div class="flex items-start gap-3 min-w-0">' +
+                '<div class="w-10 h-10 rounded-full bg-teal-50 text-teal-700 font-bold text-sm flex items-center justify-center shrink-0 border border-teal-100">' +
+                  escapeHtml((g.name || '?').trim().charAt(0)) +
+                '</div>' +
+                '<div class="min-w-0 flex-1">' +
+                  '<div class="flex flex-wrap items-center gap-2">' +
+                    '<h4 class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(g.name) + '</h4>' +
+                    '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">' + escapeHtml(g.group) + '</span>' +
+                    '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ' + meta.badge + '">' + meta.label + '</span>' +
+                  '</div>' +
+                  '<div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">' +
+                    (g.phone ? '<span dir="ltr">' + escapeHtml(g.phone) + '</span>' : '<span>ללא טלפון</span>') +
+                    '<span>• מוזמנים: <strong class="text-slate-700">' + g.invitedCount + '</strong></span>' +
+                    (g.status === 'attending' ? '<span>• אישרו: <strong class="text-emerald-700">' + activeCount + '</strong></span>' : '') +
+                    (g.notes ? '<span class="text-teal-700 font-medium">• ' + escapeHtml(g.notes) + '</span>' : '') +
+                    (g.updatedAt ? '<span class="text-slate-400">(' + escapeHtml(g.updatedAt) + ')</span>' : '') +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="flex flex-wrap items-center gap-2 shrink-0">' +
+                /* Quick Status Select */
+                '<select data-action="quick-status" data-id="' + escapeHtml(g.id) + '" aria-label="שינוי סטטוס" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30">' +
+                  '<option value="pending"' + (g.status === 'pending' ? ' selected' : '') + '>ממתין</option>' +
+                  '<option value="attending"' + (g.status === 'attending' ? ' selected' : '') + '>מגיע/ה</option>' +
+                  '<option value="maybe"' + (g.status === 'maybe' ? ' selected' : '') + '>אולי</option>' +
+                  '<option value="declined"' + (g.status === 'declined' ? ' selected' : '') + '>לא מגיע/ה</option>' +
+                '</select>' +
+
+                /* WhatsApp Button */
+                '<a href="' + waHref + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition inline-flex items-center gap-1.5" title="שלח הזמנה בוואטסאפ">' +
+                  '<i data-lucide="message-circle" class="w-3.5 h-3.5"></i>' +
+                  '<span>וואטסאפ</span>' +
+                '</a>' +
+
+                /* Copy Personal Invite */
+                '<button type="button" data-action="copy-invite" data-id="' + escapeHtml(g.id) + '" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition inline-flex items-center gap-1" title="העתק הודעת הזמנה אישית">' +
+                  '<i data-lucide="copy" class="w-3.5 h-3.5"></i>' +
+                  '<span class="hidden sm:inline">העתק</span>' +
+                '</button>' +
+
+                /* Open as Guest */
+                '<button type="button" data-action="preview-guest" data-id="' + escapeHtml(g.id) + '" class="p-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 transition" title="פתח טופס כאורח זה">' +
+                  '<i data-lucide="smartphone" class="w-4 h-4"></i>' +
+                '</button>' +
+
+                /* Edit */
+                '<button type="button" data-action="edit-guest" data-id="' + escapeHtml(g.id) + '" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition" title="עריכה">' +
+                  '<i data-lucide="pencil" class="w-4 h-4"></i>' +
+                '</button>' +
+
+                /* Delete */
+                '<button type="button" data-action="delete-guest" data-id="' + escapeHtml(g.id) + '" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition" title="מחיקה">' +
+                  '<i data-lucide="trash-2" class="w-4 h-4"></i>' +
+                '</button>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderGuestPreviewSelector() {
+        const sel = document.getElementById('previewGuestSelect');
+        let opts = '<option value="new">קישור כללי (אורח חדש)</option>';
+        state.guests.forEach(function (g) {
+          opts += '<option value="' + escapeHtml(g.id) + '">' + escapeHtml(g.name) + ' (' + getStatusMeta(g.status).label + ')</option>';
+        });
+        sel.innerHTML = opts;
+        sel.value = state.guests.some(function (g) { return g.id === previewGuestId; }) ? previewGuestId : 'new';
+      }
+
+      function loadGuestIntoRsvpForm(guestId, preserveInputs) {
+        previewGuestId = guestId || 'new';
+        document.getElementById('guestEventTitle').textContent = state.event.title;
+        document.getElementById('guestEventMessage').textContent = state.event.message || '';
+        document.getElementById('guestEventDate').textContent = formatHebrewDate(state.event.date);
+        document.getElementById('guestEventTime').textContent = state.event.time || '—';
+        document.getElementById('guestEventLocation').textContent = state.event.location || '—';
+
+        const imgWrap = document.getElementById('guestEventImageWrapper');
+        const imgEl = document.getElementById('guestEventImage');
+        const imgUrl = (state.event.imageUrl || '').trim();
+        if (imgUrl) {
+          imgEl.src = imgUrl;
+          imgWrap.classList.remove('hidden');
+        } else {
+          imgEl.src = '';
+          imgWrap.classList.add('hidden');
+        }
+
+        const mapWrap = document.getElementById('guestMapLinkWrapper');
+        const mapLink = document.getElementById('guestMapLink');
+        if (state.event.mapUrl && state.event.mapUrl.trim().startsWith('http')) {
+          mapLink.href = state.event.mapUrl.trim();
+          mapWrap.classList.remove('hidden');
+        } else {
+          mapWrap.classList.add('hidden');
+        }
+
+        if (preserveInputs) return;
+        const guest = state.guests.find(function (g) { return g.id === previewGuestId; });
+        document.getElementById('rsvpFormContainer').classList.remove('hidden');
+        document.getElementById('rsvpSuccessContainer').classList.add('hidden');
+        document.getElementById('rsvpErrorMsg').classList.add('hidden');
+
+        if (guest) {
+          document.getElementById('rsvpName').value = guest.name || '';
+          document.getElementById('rsvpPhone').value = guest.phone || '';
+          document.getElementById('rsvpNotes').value = guest.notes || '';
+          rsvpSelectedStatus = guest.status === 'pending' ? 'attending' : guest.status;
+          rsvpCount = guest.confirmedCount > 0 ? guest.confirmedCount : (guest.invitedCount || 1);
+        } else {
+          document.getElementById('rsvpName').value = '';
+          document.getElementById('rsvpPhone').value = '';
+          document.getElementById('rsvpNotes').value = '';
+          rsvpSelectedStatus = 'attending';
+          rsvpCount = 2;
+        }
+        updateRsvpChoiceUI();
+      }
+
+      function updateRsvpChoiceUI() {
+        document.querySelectorAll('.rsvp-choice-btn').forEach(function (btn) {
+          const val = btn.getAttribute('data-rsvp-choice');
+          btn.classList.remove('rsvp-choice-active-attending', 'rsvp-choice-active-maybe', 'rsvp-choice-active-declined');
+          if (val === rsvpSelectedStatus) {
+            btn.classList.add('rsvp-choice-active-' + val);
+          }
+        });
+        const countSec = document.getElementById('rsvpCountSection');
+        if (rsvpSelectedStatus === 'declined') {
+          countSec.classList.add('hidden');
+        } else {
+          countSec.classList.remove('hidden');
+        }
+        document.getElementById('rsvpCountDisplay').textContent = rsvpCount;
+      }
+
+      function switchTab(tab) {
+        activeTab = tab;
+        const hostView = document.getElementById('hostView');
+        const guestView = document.getElementById('guestView');
+        const loginView = document.getElementById('adminLoginView');
+        const tabHostBtn = document.getElementById('tabHostBtn');
+        const tabGuestBtn = document.getElementById('tabGuestBtn');
+
+        if (tab === 'host') {
+          guestView.classList.add('hidden');
+          if (fbEnabled && !fbUser) {
+            hostView.classList.add('hidden');
+            loginView.classList.remove('hidden');
+          } else {
+            loginView.classList.add('hidden');
+            hostView.classList.remove('hidden');
+            renderAll();
+          }
+          tabHostBtn.className = 'tab-btn-active px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5';
+          tabGuestBtn.className = 'text-slate-600 hover:text-slate-900 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5';
+        } else {
+          loginView.classList.add('hidden');
+          hostView.classList.add('hidden');
+          guestView.classList.remove('hidden');
+          tabGuestBtn.className = 'tab-btn-active px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5';
+          tabHostBtn.className = 'text-slate-600 hover:text-slate-900 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5';
+          renderGuestPreviewSelector();
+          loadGuestIntoRsvpForm(previewGuestId);
+        }
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderAll() {
+        renderHeaderAndBanner();
+        renderStatsAndChart();
+        renderGuestsList();
+        renderGuestPreviewSelector();
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      // ==================== MODALS HELPERS ====================
+      function openGuestModal(guest) {
+        document.getElementById('mGuestError').classList.add('hidden');
+        if (guest) {
+          document.getElementById('guestModalTitle').textContent = 'עריכת מוזמן';
+          document.getElementById('editGuestId').value = guest.id;
+          document.getElementById('mGuestName').value = guest.name;
+          document.getElementById('mGuestPhone').value = guest.phone || '';
+          document.getElementById('mGuestGroup').value = guest.group || 'חברים';
+          document.getElementById('mGuestInvited').value = guest.invitedCount || 1;
+          document.getElementById('mGuestStatus').value = guest.status || 'pending';
+          document.getElementById('mGuestNotes').value = guest.notes || '';
+        } else {
+          document.getElementById('guestModalTitle').textContent = 'הוספת מוזמן חדש';
+          document.getElementById('editGuestId').value = '';
+          document.getElementById('mGuestName').value = '';
+          document.getElementById('mGuestPhone').value = '';
+          document.getElementById('mGuestGroup').value = 'חברים';
+          document.getElementById('mGuestInvited').value = 2;
+          document.getElementById('mGuestStatus').value = 'pending';
+          document.getElementById('mGuestNotes').value = '';
+        }
+        document.getElementById('guestModal').classList.remove('hidden');
+      }
+
+      function openConfirm(title, body, onConfirm) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmBody').textContent = body;
+        pendingConfirmAction = onConfirm;
+        document.getElementById('confirmModal').classList.remove('hidden');
+      }
+
+      function exportCsv() {
+        const headers = ['שם', 'טלפון', 'קבוצה', 'כמות מוזמנים', 'כמות מאושרים', 'סטטוס', 'הערות', 'עדכון אחרון'];
+        const rows = state.guests.map(function (g) {
+          return [
+            g.name,
+            g.phone,
+            g.group,
+            g.invitedCount,
+            g.status === 'attending' ? (g.confirmedCount || g.invitedCount) : 0,
+            getStatusMeta(g.status).label,
+            g.notes,
+            g.updatedAt
+          ].map(function (val) {
+            return '"' + String(val || '').replace(/"/g, '""') + '"';
+          }).join(',');
+        });
+        const csvContent = '\uFEFF' + headers.join(',') + '\n' + rows.join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'guests_rsvp.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('קובץ CSV הורד בהצלחה!');
+      }
+
+      function sendWebhookIfConfigured(payload) {
+        const url = (state.event.webhookUrl || '').trim();
+        if (!url || !url.startsWith('https://')) return;
+        try {
+          fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          }).catch(function () {
+            // Ignore network error if blocked or offline
+          });
+        } catch (e) {
+          // Ignore
+        }
+      }
+
+      function syncFromSheet() {
+        const url = (state.event.webhookUrl || '').trim();
+        if (!url || !url.startsWith('https://')) {
+          showToast('הזן קודם כתובת Webhook של Google Apps Script בהגדרות האירוע', 'error');
+          return;
+        }
+        showToast('מסנכרן נתונים מ-Google Sheets...');
+        fetch(url)
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (data && Array.isArray(data.guests)) {
+              state.guests = data.guests;
+              saveState();
+              renderAll();
+              showToast('סונכרנו ' + data.guests.length + ' מוזמנים מ-Google Sheets!');
+            } else {
+              showToast('הגיליון לא החזיר רשימת מוזמנים תקינה', 'error');
+            }
+          })
+          .catch(function () {
+            showToast('שגיאה בסנכרון מול Google Sheets — בדוק את כתובת ה-Web App והרשאות הגישה', 'error');
+          });
+      }
+
+      function pushAllToSheet() {
+        const url = (state.event.webhookUrl || '').trim();
+        if (!url || !url.startsWith('https://')) {
+          showToast('הזן קודם כתובת Webhook של Google Apps Script בהגדרות האירוע', 'error');
+          return;
+        }
+        openConfirm(
+          'עדכון גיליון Google Sheets',
+          'לעדכן את כל רשימת המוזמנים בגיליון (' + state.guests.length + ' רשומות) לפי המצב הנוכחי בממשק?',
+          function () {
+            showToast('שולח עדכון ל-Google Sheets...');
+            const bodyStr = JSON.stringify({
+              action: 'replace_all',
+              eventTitle: state.event.title,
+              guests: state.guests
+            });
+            fetch(url, {
+              method: 'POST',
+              redirect: 'follow',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: bodyStr
+            })
+              .then(function (res) { return res.json(); })
+              .then(function (data) {
+                if (data && data.ok) {
+                  showToast('הגיליון עודכן בהצלחה (' + state.guests.length + ' רשומות)!');
+                } else {
+                  showToast('הגיליון לא החזיר אישור — ודא שפרסמת "גרסה חדשה" ב-Apps Script', 'error');
+                }
+              })
+              .catch(function () {
+                // Fallback for strict CORS redirect blocking on Google Apps Script POST
+                fetch(url, {
+                  method: 'POST',
+                  mode: 'no-cors',
+                  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                  body: bodyStr
+                })
+                  .then(function () {
+                    showToast('העדכון נשלח לגיליון! בדוק ב-Google Sheets שהרשימה התעדכנה');
+                  })
+                  .catch(function () {
+                    showToast('שגיאה בשליחת העדכון ל-Google Sheets — בדוק חיבור וכתובת Webhook', 'error');
+                  });
+              });
+          }
+        );
+      }
+
+      // ==================== EVENT LISTENERS ====================
+      document.getElementById('tabHostBtn').addEventListener('click', function () { switchTab('host'); });
+      document.getElementById('tabGuestBtn').addEventListener('click', function () { switchTab('guest'); });
+
+      document.getElementById('btnCopyGeneralLink').addEventListener('click', function () {
+        copyToClipboard(buildInviteMessage(null), 'הודעת ההזמנה והקישור הכללי הועתקו!');
+      });
+
+      document.getElementById('btnAddGuest').addEventListener('click', function () {
+        openGuestModal(null);
+      });
+
+      document.getElementById('closeGuestModal').addEventListener('click', function () {
+        document.getElementById('guestModal').classList.add('hidden');
+      });
+      document.getElementById('cancelGuestModal').addEventListener('click', function () {
+        document.getElementById('guestModal').classList.add('hidden');
+      });
+
+      document.getElementById('saveGuestModal').addEventListener('click', function () {
+        const id = document.getElementById('editGuestId').value;
+        const name = document.getElementById('mGuestName').value.trim();
+        const phone = document.getElementById('mGuestPhone').value.trim();
+        const group = document.getElementById('mGuestGroup').value;
+        const invitedCount = Math.max(1, parseInt(document.getElementById('mGuestInvited').value, 10) || 1);
+        const status = document.getElementById('mGuestStatus').value;
+        const notes = document.getElementById('mGuestNotes').value.trim();
+
+        if (!name) {
+          const err = document.getElementById('mGuestError');
+          err.textContent = 'נא להזין שם מוזמן.';
+          err.classList.remove('hidden');
+          return;
+        }
+
+        if (id) {
+          const existing = state.guests.find(function (g) { return g.id === id; });
+          if (existing) {
+            existing.name = name;
+            existing.phone = phone;
+            existing.group = group;
+            existing.invitedCount = invitedCount;
+            existing.status = status;
+            existing.confirmedCount = status === 'attending' || status === 'maybe' ? invitedCount : 0;
+            existing.notes = notes;
+            existing.updatedAt = formatTimestamp();
+          }
+          showToast('פרטי המוזמן עודכנו');
+        } else {
+          state.guests.unshift({
+            id: 'g_' + Date.now(),
+            name: name,
+            phone: phone,
+            group: group,
+            invitedCount: invitedCount,
+            confirmedCount: status === 'attending' || status === 'maybe' ? invitedCount : 0,
+            status: status,
+            notes: notes,
+            updatedAt: status === 'pending' ? '' : formatTimestamp()
+          });
+          showToast('מוזמן חדש נוסף לרשימה!');
+        }
+
+        saveState();
+        const savedGuest = id ? state.guests.find(function (g) { return g.id === id; }) : state.guests[0];
+        if (savedGuest) {
+          dbSaveGuest(savedGuest);
+          sendWebhookIfConfigured({ action: 'upsert', eventTitle: state.event.title, guest: savedGuest });
+        }
+        document.getElementById('guestModal').classList.add('hidden');
+        renderAll();
+      });
+
+      // Bulk import
+      document.getElementById('btnBulkImport').addEventListener('click', function () {
+        document.getElementById('bulkTextarea').value = '';
+        document.getElementById('bulkModal').classList.remove('hidden');
+      });
+      document.getElementById('closeBulkModal').addEventListener('click', function () {
+        document.getElementById('bulkModal').classList.add('hidden');
+      });
+      document.getElementById('cancelBulkModal').addEventListener('click', function () {
+        document.getElementById('bulkModal').classList.add('hidden');
+      });
+      document.getElementById('runBulkImport').addEventListener('click', function () {
+        const lines = document.getElementById('bulkTextarea').value.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+        let added = 0;
+        const validGroups = ['משפחה', 'חברים', 'עבודה', 'אחר'];
+        lines.forEach(function (line, idx) {
+          const parts = line.split(',').map(function (p) { return p.trim(); });
+          const name = parts[0];
+          if (!name) return;
+          const phone = parts[1] || '';
+          const invitedCount = Math.max(1, parseInt(parts[2], 10) || 1);
+          const group = validGroups.indexOf(parts[3]) !== -1 ? parts[3] : 'חברים';
+          state.guests.unshift({
+            id: 'g_' + Date.now() + '_' + idx,
+            name: name,
+            phone: phone,
+            group: group,
+            invitedCount: invitedCount,
+            confirmedCount: 0,
+            status: 'pending',
+            notes: '',
+            updatedAt: ''
+          });
+          added++;
+        });
+        if (added > 0) {
+          if (fbEnabled && fbDb) {
+            const batch = fbDb.batch();
+            state.guests.slice(0, added).forEach(function (g) {
+              batch.set(fbDb.collection('guests').doc(g.id), Object.assign({}, g, { createdAt: Date.now() }));
+            });
+            batch.commit().catch(function () {
+              showToast('שגיאה בשמירת הייבוא ב-Firebase', 'error');
+            });
+          }
+          saveState();
+          renderAll();
+          showToast('יובאו ' + added + ' מוזמנים בהצלחה!');
+        }
+        document.getElementById('bulkModal').classList.add('hidden');
+      });
+
+      // Export CSV
+      document.getElementById('btnSyncSheet').addEventListener('click', syncFromSheet);
+      document.getElementById('btnPushSheet').addEventListener('click', pushAllToSheet);
+      document.getElementById('btnExportCsv').addEventListener('click', exportCsv);
+
+      // Search & Filters
+      document.getElementById('searchInput').addEventListener('input', function (e) {
+        searchQuery = e.target.value;
+        renderGuestsList();
+      });
+      document.getElementById('groupFilter').addEventListener('change', function (e) {
+        groupFilter = e.target.value;
+        renderGuestsList();
+      });
+      document.getElementById('statusFilters').addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-status-filter]');
+        if (!btn) return;
+        statusFilter = btn.getAttribute('data-status-filter');
+        document.querySelectorAll('.status-filter-btn').forEach(function (b) {
+          b.className = 'status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+        });
+        btn.className = 'status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition';
+        renderGuestsList();
+      });
+
+      // Guest Row Delegated Events
+      document.getElementById('guestsContainer').addEventListener('change', function (e) {
+        const sel = e.target.closest('[data-action="quick-status"]');
+        if (!sel) return;
+        const id = sel.getAttribute('data-id');
+        const guest = state.guests.find(function (g) { return g.id === id; });
+        if (!guest) return;
+        guest.status = sel.value;
+        if (guest.status === 'attending' || guest.status === 'maybe') {
+          if (!guest.confirmedCount) guest.confirmedCount = guest.invitedCount || 1;
+        } else {
+          guest.confirmedCount = 0;
+        }
+        guest.updatedAt = formatTimestamp();
+        saveState();
+        dbSaveGuest(guest);
+        sendWebhookIfConfigured({ action: 'upsert', eventTitle: state.event.title, guest: guest });
+        renderAll();
+        showToast('הסטטוס של ' + guest.name + ' עודכן');
+      });
+
+      document.getElementById('guestsContainer').addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-action');
+        const id = btn.getAttribute('data-id');
+        const guest = state.guests.find(function (g) { return g.id === id; });
+        if (!guest) return;
+
+        if (action === 'copy-invite') {
+          copyToClipboard(buildInviteMessage(guest), 'הזמנה אישית עבור ' + guest.name + ' הועתקה!');
+        } else if (action === 'preview-guest') {
+          previewGuestId = guest.id;
+          switchTab('guest');
+        } else if (action === 'edit-guest') {
+          openGuestModal(guest);
+        } else if (action === 'delete-guest') {
+          openConfirm('מחיקת מוזמן', 'למחוק את "' + guest.name + '" מרשימת המוזמנים?', function () {
+            state.guests = state.guests.filter(function (g) { return g.id !== id; });
+            dbDeleteGuest(id);
+            saveState();
+            renderAll();
+            showToast('המוזמן הוסר מהרשימה');
+          });
+        }
+      });
+
+      // Settings Modal
+      document.getElementById('btnOpenSettings').addEventListener('click', function () {
+        document.getElementById('setTitle').value = state.event.title || '';
+        document.getElementById('setDate').value = state.event.date || '';
+        document.getElementById('setTime').value = state.event.time || '';
+        document.getElementById('setLocation').value = state.event.location || '';
+        document.getElementById('setCapacity').value = state.event.capacity || 50;
+        document.getElementById('setMapUrl').value = state.event.mapUrl || '';
+        document.getElementById('setMessage').value = state.event.message || '';
+        document.getElementById('setImageUrl').value = state.event.imageUrl || '';
+        updateSettingsImagePreview(state.event.imageUrl || '');
+        document.getElementById('setBaseUrl').value = state.event.baseUrl || '';
+        document.getElementById('setWebhookUrl').value = state.event.webhookUrl || '';
+        document.getElementById('settingsModal').classList.remove('hidden');
+      });
+      document.getElementById('closeSettingsModal').addEventListener('click', function () {
+        document.getElementById('settingsModal').classList.add('hidden');
+      });
+      document.getElementById('cancelSettingsModal').addEventListener('click', function () {
+        document.getElementById('settingsModal').classList.add('hidden');
+      });
+      document.getElementById('saveSettingsModal').addEventListener('click', function () {
+        state.event.title = document.getElementById('setTitle').value.trim() || 'האירוע שלנו';
+        state.event.date = document.getElementById('setDate').value;
+        state.event.time = document.getElementById('setTime').value;
+        state.event.location = document.getElementById('setLocation').value.trim();
+        state.event.capacity = Math.max(1, parseInt(document.getElementById('setCapacity').value, 10) || 40);
+        state.event.mapUrl = document.getElementById('setMapUrl').value.trim();
+        state.event.message = document.getElementById('setMessage').value.trim();
+        state.event.imageUrl = document.getElementById('setImageUrl').value.trim();
+        state.event.baseUrl = document.getElementById('setBaseUrl').value.trim();
+        state.event.webhookUrl = document.getElementById('setWebhookUrl').value.trim();
+        saveState();
+        dbSaveEvent();
+        document.getElementById('settingsModal').classList.add('hidden');
+        renderAll();
+        showToast(fbEnabled ? 'פרטי האירוע נשמרו וסונכרנו לכל המכשירים!' : 'פרטי האירוע נשמרו!');
+      });
+
+      document.getElementById('btnClearAllGuests').addEventListener('click', function () {
+        document.getElementById('settingsModal').classList.add('hidden');
+        openConfirm('ניקוי רשימה', 'למחוק את כל המוזמנים הנוכחיים כדי להתחיל מרשימה ריקה?', function () {
+          const idsToDelete = state.guests.map(function (g) { return g.id; });
+          state.guests = [];
+          if (fbEnabled && fbDb && idsToDelete.length > 0) {
+            const batch = fbDb.batch();
+            idsToDelete.forEach(function (gid) {
+              batch.delete(fbDb.collection('guests').doc(gid));
+            });
+            batch.commit().catch(function () {});
+          }
+          saveState();
+          renderAll();
+          showToast('הרשימה נוקתה בהצלחה');
+        });
+      });
+
+      function updateSettingsImagePreview(url) {
+        const wrap = document.getElementById('setImagePreviewWrap');
+        const img = document.getElementById('setImagePreview');
+        if (url && url.trim()) {
+          img.src = url.trim();
+          wrap.classList.remove('hidden');
+        } else {
+          img.src = '';
+          wrap.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('setImageUrl').addEventListener('input', function (e) {
+        updateSettingsImagePreview(e.target.value);
+      });
+
+      document.getElementById('btnRemoveEventImage').addEventListener('click', function () {
+        document.getElementById('setImageUrl').value = '';
+        document.getElementById('setImageFile').value = '';
+        updateSettingsImagePreview('');
+      });
+
+      document.getElementById('setImageFile').addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          const img = new Image();
+          img.onload = function () {
+            const maxW = 900;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            if (fbEnabled && fbStorage && fbUser) {
+              isUploadingImage = true;
+              showToast('מעלה תמונה ל-Firebase Storage...');
+              canvas.toBlob(function (blob) {
+                if (!blob) {
+                  isUploadingImage = false;
+                  return;
+                }
+                const ref = fbStorage.ref('invitations/' + EVENT_DOC_ID + '_' + Date.now() + '.jpg');
+                ref.put(blob, { contentType: 'image/jpeg' })
+                  .then(function (snap) { return snap.ref.getDownloadURL(); })
+                  .then(function (downloadUrl) {
+                    isUploadingImage = false;
+                    document.getElementById('setImageUrl').value = downloadUrl;
+                    updateSettingsImagePreview(downloadUrl);
+                    showToast('התמונה הועלתה לענן! לחץ "שמור הגדרות" לסנכרון');
+                  })
+                  .catch(function (err) {
+                    isUploadingImage = false;
+                    console.warn('Storage unavailable, falling back to compressed Firestore image:', err);
+                    const smallCanvas = document.createElement('canvas');
+                    const maxSmallW = 720;
+                    const sScale = canvas.width > maxSmallW ? maxSmallW / canvas.width : 1;
+                    smallCanvas.width = Math.round(canvas.width * sScale);
+                    smallCanvas.height = Math.round(canvas.height * sScale);
+                    smallCanvas.getContext('2d').drawImage(canvas, 0, 0, smallCanvas.width, smallCanvas.height);
+                    const compressedUrl = smallCanvas.toDataURL('image/jpeg', 0.72);
+                    document.getElementById('setImageUrl').value = compressedUrl;
+                    updateSettingsImagePreview(compressedUrl);
+                    showToast('התמונה נדחסה ומוכנה לשמירה ב-Firestore! לחץ "שמור הגדרות"');
+                  });
+              }, 'image/jpeg', 0.84);
+            } else {
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+              document.getElementById('setImageUrl').value = dataUrl;
+              updateSettingsImagePreview(dataUrl);
+              showToast('התמונה נטענה! לחץ "שמור הגדרות" להחלה');
+            }
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // Confirm Modal
+      document.getElementById('confirmCancelBtn').addEventListener('click', function () {
+        pendingConfirmAction = null;
+        document.getElementById('confirmModal').classList.add('hidden');
+      });
+      document.getElementById('confirmOkBtn').addEventListener('click', function () {
+        if (typeof pendingConfirmAction === 'function') {
+          pendingConfirmAction();
+        }
+        pendingConfirmAction = null;
+        document.getElementById('confirmModal').classList.add('hidden');
+      });
+
+      // ==================== GUEST RSVP FORM EVENTS ====================
+      document.getElementById('previewGuestSelect').addEventListener('change', function (e) {
+        loadGuestIntoRsvpForm(e.target.value);
+      });
+
+      document.querySelectorAll('.rsvp-choice-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          rsvpSelectedStatus = btn.getAttribute('data-rsvp-choice');
+          updateRsvpChoiceUI();
+        });
+      });
+
+      document.getElementById('rsvpCountMinus').addEventListener('click', function () {
+        if (rsvpCount > 1) {
+          rsvpCount--;
+          document.getElementById('rsvpCountDisplay').textContent = rsvpCount;
+        }
+      });
+
+      document.getElementById('rsvpCountPlus').addEventListener('click', function () {
+        if (rsvpCount < 15) {
+          rsvpCount++;
+          document.getElementById('rsvpCountDisplay').textContent = rsvpCount;
+        }
+      });
+
+      document.getElementById('btnSubmitRsvp').addEventListener('click', function () {
+        const name = document.getElementById('rsvpName').value.trim();
+        const phone = document.getElementById('rsvpPhone').value.trim();
+        const notes = document.getElementById('rsvpNotes').value.trim();
+        const errEl = document.getElementById('rsvpErrorMsg');
+
+        if (!name) {
+          errEl.textContent = 'נא להזין שם מלא כדי שנדע מי מאשר הגעה.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.classList.add('hidden');
+
+        const confirmedCount = rsvpSelectedStatus === 'declined' ? 0 : rsvpCount;
+        let guest = state.guests.find(function (g) { return g.id === previewGuestId; });
+
+        if (guest) {
+          guest.name = name;
+          guest.phone = phone;
+          guest.status = rsvpSelectedStatus;
+          guest.confirmedCount = confirmedCount;
+          guest.notes = notes;
+          guest.updatedAt = formatTimestamp();
+        } else {
+          guest = {
+            id: 'g_' + Date.now(),
+            name: name,
+            phone: phone,
+            group: 'חברים',
+            invitedCount: Math.max(1, confirmedCount),
+            confirmedCount: confirmedCount,
+            status: rsvpSelectedStatus,
+            notes: notes,
+            updatedAt: formatTimestamp()
+          };
+          state.guests.unshift(guest);
+          previewGuestId = guest.id;
+        }
+
+        saveState();
+        dbSaveGuest(guest);
+        sendWebhookIfConfigured({
+          eventTitle: state.event.title,
+          guest: guest,
+          submittedAt: new Date().toISOString()
+        });
+
+        // Update success screen
+        const iconEl = document.getElementById('rsvpSuccessIcon');
+        const titleEl = document.getElementById('rsvpSuccessTitle');
+        const summaryEl = document.getElementById('rsvpSuccessSummary');
+
+        if (rsvpSelectedStatus === 'attending') {
+          iconEl.textContent = '🎉';
+          iconEl.className = 'w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl';
+          titleEl.textContent = 'איזה כיף! אישור ההגעה נקלט';
+          summaryEl.textContent = 'תודה ' + name + ', שמרנו מקום ל-' + confirmedCount + ' אורחים. נתראה באירוע!';
+          if (typeof confetti === 'function') {
+            confetti({ particleCount: 70, spread: 60, origin: { y: 0.65 } });
+          }
+        } else if (rsvpSelectedStatus === 'maybe') {
+          iconEl.textContent = '🤔';
+          iconEl.className = 'w-16 h-16 mx-auto rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-3xl';
+          titleEl.textContent = 'רשמנו שאולי תגיעו';
+          summaryEl.textContent = 'תודה ' + name + '! תוכלו לחזור ולעדכן את התשובה בכל שלב.';
+        } else {
+          iconEl.textContent = '💌';
+          iconEl.className = 'w-16 h-16 mx-auto rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-3xl';
+          titleEl.textContent = 'תודה שעדכנתם אותנו';
+          summaryEl.textContent = 'חבל שלא תוכלו להגיע הפעם, ' + name + '. נתראה בשמחות הבאות!';
+        }
+
+        document.getElementById('rsvpFormContainer').classList.add('hidden');
+        document.getElementById('rsvpSuccessContainer').classList.remove('hidden');
+        renderGuestPreviewSelector();
+      });
+
+      document.getElementById('btnEditMyRsvp').addEventListener('click', function () {
+        loadGuestIntoRsvpForm(previewGuestId);
+      });
+
+      document.getElementById('btnBackToHost').addEventListener('click', function () {
+        switchTab('host');
+      });
+
+      function applyGuestLockedMode(locked) {
+        guestLockedMode = locked;
+        const header = document.getElementById('mainHeader');
+        const previewBanner = document.getElementById('previewBanner');
+        const backBtn = document.getElementById('btnBackToHost');
+        if (locked) {
+          header.classList.add('hidden');
+          previewBanner.classList.add('hidden');
+          backBtn.classList.add('hidden');
+        } else {
+          header.classList.remove('hidden');
+          previewBanner.classList.remove('hidden');
+          backBtn.classList.remove('hidden');
+        }
+      }
+
+      // Check URL hash/host on load:
+      // - #admin or ?admin=1 -> Host Dashboard
+      // - #rsvp or #rsvp=<guestId> -> Clean Guest-Only RSVP View (no host controls)
+      // - Hosted on a public domain (e.g. Netlify / GitHub Pages) without #admin -> Clean Guest-Only RSVP View by default
+      function initFromHash() {
+        const hash = window.location.hash || '';
+        const hashLower = hash.toLowerCase();
+        const searchLower = (window.location.search || '').toLowerCase();
+        const isExplicitAdmin = hashLower.indexOf('#admin') === 0 || searchLower.indexOf('admin=1') !== -1;
+        const isExplicitRsvp = hashLower.indexOf('#rsvp') === 0 || searchLower.indexOf('rsvp') !== -1;
+        const hostName = window.location.hostname || '';
+        const isPublicHosted = /\.(netlify\.app|github\.io|vercel\.app|pages\.dev|web\.app|firebaseapp\.com)$/i.test(hostName);
+
+        if (!isExplicitAdmin && (isExplicitRsvp || isPublicHosted)) {
+          const eqIdx = hash.indexOf('=');
+          previewGuestId = (hashLower.indexOf('#rsvp=') === 0 && eqIdx !== -1)
+            ? decodeURIComponent(hash.slice(eqIdx + 1))
+            : 'new';
+          applyGuestLockedMode(true);
+          switchTab('guest');
+        } else {
+          applyGuestLockedMode(false);
+          switchTab('host');
+        }
+      }
+
+      // Admin Login Form
+      const loginForm = document.getElementById('adminLoginForm');
+      if (loginForm) {
+        loginForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          if (!fbEnabled || !fbAuth) return;
+          const email = document.getElementById('loginEmail').value.trim();
+          const pass = document.getElementById('loginPassword').value;
+          const errEl = document.getElementById('loginErrorMsg');
+          errEl.classList.add('hidden');
+          const submitBtn = document.getElementById('btnAdminLoginSubmit');
+          submitBtn.disabled = true;
+
+          fbAuth.signInWithEmailAndPassword(email, pass)
+            .then(function () {
+              submitBtn.disabled = false;
+              showToast('התחברת בהצלחה ללוח הניהול!');
+            })
+            .catch(function (err) {
+              submitBtn.disabled = false;
+              let msg = 'שגיאה בהתחברות — בדוק אימייל וסיסמה';
+              if (err && (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found')) {
+                msg = 'אימייל או סיסמה שגויים';
+              } else if (err && err.code === 'auth/too-many-requests') {
+                msg = 'יותר מדי ניסיונות כושלים — נסה שוב בעוד כמה דקות';
+              }
+              errEl.textContent = msg;
+              errEl.classList.remove('hidden');
+            });
+        });
+      }
+
+      const logoutBtn = document.getElementById('btnAdminLogout');
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', function () {
+          if (fbEnabled && fbAuth) {
+            fbAuth.signOut().then(function () {
+              showToast('התנתקת מלוח הניהול');
+            });
+          }
+        });
+      }
+
+      initFirebase();
+      window.addEventListener('hashchange', initFromHash);
+
+      if (fbEnabled && fbAuth) {
+        fbAuth.onAuthStateChanged(function (user) {
+          fbUser = user || null;
+          if (logoutBtn) {
+            if (fbUser) {
+              logoutBtn.classList.remove('hidden');
+              logoutBtn.classList.add('inline-flex');
+            } else {
+              logoutBtn.classList.add('hidden');
+              logoutBtn.classList.remove('inline-flex');
+            }
+          }
+          if (fbUser) {
+            startGuestsListener();
+          } else {
+            stopGuestsListener();
+          }
+          initFromHash();
+        });
+      } else {
+        initFromHash();
+      }
+    })();
+  </script>
+</body>
+</html>
