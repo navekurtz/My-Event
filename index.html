@@ -1829,6 +1829,7 @@
         try {
           fetch(url, {
             method: 'POST',
+            mode: 'no-cors',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(payload)
           }).catch(function () {
@@ -1851,9 +1852,30 @@
           .then(function (data) {
             if (data && Array.isArray(data.guests)) {
               state.guests = data.guests;
+              if (fbEnabled && fbDb && fbUser) {
+                const batch = fbDb.batch();
+                data.guests.forEach(function (g, idx) {
+                  const docId = String(g.id || ('g_sheet_' + Date.now() + '_' + idx));
+                  g.id = docId;
+                  batch.set(fbDb.collection('guests').doc(docId), {
+                    id: docId,
+                    name: g.name || '',
+                    phone: g.phone || '',
+                    group: g.group || 'לא משויך',
+                    invitedCount: Number(g.invitedCount) || 1,
+                    confirmedCount: Number(g.confirmedCount) || 0,
+                    status: g.status || 'pending',
+                    notes: g.notes || '',
+                    updatedAt: g.updatedAt || formatTimestamp(),
+                    createdAt: Date.now() - idx,
+                    eventKey: getEffectiveEventKey()
+                  }, { merge: true });
+                });
+                batch.commit().catch(function () {});
+              }
               saveState();
               renderAll();
-              showToast('סונכרנו ' + data.guests.length + ' מוזמנים מ-Google Sheets!');
+              showToast('סונכרנו ' + data.guests.length + ' מוזמנים מ-Google Sheets (עודכן גם ב-Firebase)!');
             } else {
               showToast('הגיליון לא החזיר רשימת מוזמנים תקינה', 'error');
             }
@@ -2036,6 +2058,7 @@
             });
           }
           saveState();
+          sendWebhookIfConfigured({ action: 'replace_all', eventTitle: state.event.title, guests: state.guests });
           renderAll();
           showToast('יובאו ' + added + ' מוזמנים בהצלחה!');
         }
@@ -2121,6 +2144,7 @@
           openConfirm('מחיקת מוזמן', 'למחוק את "' + guest.name + '" מרשימת המוזמנים?', function () {
             state.guests = state.guests.filter(function (g) { return g.id !== id; });
             dbDeleteGuest(id);
+            sendWebhookIfConfigured({ action: 'delete', id: id });
             saveState();
             renderAll();
             showToast('המוזמן הוסר מהרשימה');
@@ -2262,6 +2286,7 @@
             batch.commit().catch(function () {});
           }
           saveState();
+          sendWebhookIfConfigured({ action: 'replace_all', eventTitle: state.event.title, guests: [] });
           renderAll();
           showToast('הרשימה נוקתה בהצלחה');
         });
