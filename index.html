@@ -158,10 +158,20 @@
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2.5">
-            <button id="btnCopyGeneralLink" type="button" class="px-4 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-teal-50 text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-2">
-              <i data-lucide="link" class="w-4 h-4 text-teal-700"></i>
-              <span>העתק קישור מוגן להזמנה</span>
-            </button>
+            <div class="inline-flex items-stretch rounded-xl overflow-hidden shadow-sm bg-white">
+              <select id="shareLinkGroup" aria-label="שיוך קבוצה אוטומטי לקישור" class="px-2.5 py-2 bg-slate-100 text-slate-700 text-xs font-semibold border-l border-slate-200 focus:outline-none">
+                <option value="">ללא קבוצה</option>
+                <option value="משפחה">משפחה</option>
+                <option value="חברים">חברים</option>
+                <option value="עבודה">עבודה</option>
+                <option value="אחר">אחר</option>
+                <option value="לא משויך">לא משויך</option>
+              </select>
+              <button id="btnCopyGeneralLink" type="button" class="px-3.5 py-2.5 bg-white text-slate-900 hover:bg-teal-50 text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+                <i data-lucide="link" class="w-4 h-4 text-teal-700"></i>
+                <span>העתק קישור מוגן</span>
+              </button>
+            </div>
             <button id="btnToggleRsvpLock" type="button" class="px-3.5 py-2.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 text-white text-xs sm:text-sm font-semibold border border-emerald-300/30 transition flex items-center gap-1.5">
               <i data-lucide="unlock" class="w-4 h-4"></i>
               <span id="btnToggleRsvpLockText">אישורים פתוחים</span>
@@ -533,6 +543,7 @@
               <option value="חברים">חברים</option>
               <option value="עבודה">עבודה</option>
               <option value="אחר">אחר</option>
+              <option value="לא משויך">לא משויך</option>
             </select>
           </div>
         </div>
@@ -1030,7 +1041,7 @@
                 id: doc.id,
                 name: d.name || '',
                 phone: d.phone || '',
-                group: d.group || 'חברים',
+                group: d.group || 'לא משויך',
                 invitedCount: Number(d.invitedCount) || 1,
                 confirmedCount: Number(d.confirmedCount) || 0,
                 status: d.status || 'pending',
@@ -1236,6 +1247,16 @@
         return match ? decodeURIComponent(match[1]).trim() : '';
       }
 
+      function getUrlGroup() {
+        const valid = ['משפחה', 'חברים', 'עבודה', 'אחר'];
+        try {
+          const params = new URLSearchParams(window.location.search || '');
+          const g = (params.get('g') || '').trim();
+          if (valid.indexOf(g) !== -1) return g;
+        } catch (e) {}
+        return '';
+      }
+
       function getEffectiveEventKey() {
         if (!guestLockedMode) {
           return (state.event && state.event.accessKey) ? state.event.accessKey : 'ev26k9m4';
@@ -1258,7 +1279,7 @@
         if (window.lucide) window.lucide.createIcons();
       }
 
-      function buildShareLink(guestId) {
+      function buildShareLink(guestId, groupOverride) {
         const customBase = (state.event.baseUrl || '').trim().split('#')[0].split('?')[0];
         let base = customBase;
         if (!base) {
@@ -1267,15 +1288,18 @@
         }
         base = base.replace(/\/$/, '');
         const key = (state.event.accessKey || 'ev26k9m4').trim();
-        const keyParam = '?k=' + encodeURIComponent(key);
-        return guestId ? base + '/' + keyParam + '#rsvp=' + encodeURIComponent(guestId) : base + '/' + keyParam;
+        let query = '?k=' + encodeURIComponent(key);
+        if (!guestId && groupOverride) {
+          query += '&g=' + encodeURIComponent(groupOverride);
+        }
+        return guestId ? base + '/' + query + '#rsvp=' + encodeURIComponent(guestId) : base + '/' + query;
       }
 
-      function buildInviteMessage(guest) {
+      function buildInviteMessage(guest, groupOverride) {
         const greeting = guest ? 'היי ' + guest.name + '! ' : 'היי! ';
         const dateStr = formatHebrewDate(state.event.date);
         const timeStr = state.event.time || '';
-        const link = buildShareLink(guest ? guest.id : null);
+        const link = buildShareLink(guest ? guest.id : null, groupOverride);
         return (
           greeting +
           'נשמח מאוד לראותכם ב' + state.event.title + '\n' +
@@ -1537,6 +1561,15 @@
               '</div>' +
 
               '<div class="flex flex-wrap items-center gap-2 shrink-0">' +
+                /* Quick Group Select */
+                '<select data-action="quick-group" data-id="' + escapeHtml(g.id) + '" aria-label="שינוי קבוצה" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600 focus:outline-none focus:ring-2 focus:ring-teal-500/30">' +
+                  '<option value="לא משויך"' + (g.group === 'לא משויך' || !g.group ? ' selected' : '') + '>לא משויך</option>' +
+                  '<option value="משפחה"' + (g.group === 'משפחה' ? ' selected' : '') + '>משפחה</option>' +
+                  '<option value="חברים"' + (g.group === 'חברים' ? ' selected' : '') + '>חברים</option>' +
+                  '<option value="עבודה"' + (g.group === 'עבודה' ? ' selected' : '') + '>עבודה</option>' +
+                  '<option value="אחר"' + (g.group === 'אחר' ? ' selected' : '') + '>אחר</option>' +
+                '</select>' +
+
                 /* Quick Status Select */
                 '<select data-action="quick-status" data-id="' + escapeHtml(g.id) + '" aria-label="שינוי סטטוס" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/30">' +
                   '<option value="pending"' + (g.status === 'pending' ? ' selected' : '') + '>ממתין</option>' +
@@ -1884,7 +1917,12 @@
       document.getElementById('tabGuestBtn').addEventListener('click', function () { switchTab('guest'); });
 
       document.getElementById('btnCopyGeneralLink').addEventListener('click', function () {
-        copyToClipboard(buildInviteMessage(null), 'הודעת ההזמנה והקישור הכללי הועתקו!');
+        const grpEl = document.getElementById('shareLinkGroup');
+        const grp = grpEl ? grpEl.value : '';
+        const msg = grp
+          ? 'הועתק קישור מוגן המשויך אוטומטית לקבוצת "' + grp + '"!'
+          : 'הודעת ההזמנה והקישור המוגן הועתקו!';
+        copyToClipboard(buildInviteMessage(null, grp), msg);
       });
 
       document.getElementById('btnAddGuest').addEventListener('click', function () {
@@ -2031,6 +2069,20 @@
 
       // Guest Row Delegated Events
       document.getElementById('guestsContainer').addEventListener('change', function (e) {
+        const grpSel = e.target.closest('[data-action="quick-group"]');
+        if (grpSel) {
+          const gid = grpSel.getAttribute('data-id');
+          const gObj = state.guests.find(function (g) { return g.id === gid; });
+          if (!gObj) return;
+          gObj.group = grpSel.value;
+          saveState();
+          dbSaveGuest(gObj);
+          sendWebhookIfConfigured({ action: 'upsert', eventTitle: state.event.title, guest: gObj });
+          renderStatsAndChart();
+          renderGuestsList();
+          showToast('הקבוצה של ' + gObj.name + ' עודכנה ל-' + gObj.group);
+          return;
+        }
         const sel = e.target.closest('[data-action="quick-status"]');
         if (!sel) return;
         const id = sel.getAttribute('data-id');
@@ -2396,7 +2448,7 @@
             id: (previewGuestId && previewGuestId !== 'new') ? previewGuestId : phoneDocId,
             name: name,
             phone: phone,
-            group: 'חברים',
+            group: getUrlGroup() || 'לא משויך',
             invitedCount: Math.max(1, confirmedCount),
             confirmedCount: confirmedCount,
             status: rsvpSelectedStatus,
