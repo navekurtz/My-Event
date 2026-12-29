@@ -160,7 +160,11 @@
           <div class="flex flex-wrap items-center gap-2.5">
             <button id="btnCopyGeneralLink" type="button" class="px-4 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-teal-50 text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-2">
               <i data-lucide="link" class="w-4 h-4 text-teal-700"></i>
-              <span>העתק קישור כללי להזמנה</span>
+              <span>העתק קישור מוגן להזמנה</span>
+            </button>
+            <button id="btnToggleRsvpLock" type="button" class="px-3.5 py-2.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 text-white text-xs sm:text-sm font-semibold border border-emerald-300/30 transition flex items-center gap-1.5">
+              <i data-lucide="unlock" class="w-4 h-4"></i>
+              <span id="btnToggleRsvpLockText">אישורים פתוחים</span>
             </button>
             <button id="btnOpenDesign" type="button" class="px-4 py-2.5 rounded-xl bg-teal-500/30 hover:bg-teal-500/45 text-white text-xs sm:text-sm font-semibold border border-teal-300/30 transition flex items-center gap-2">
               <i data-lucide="palette" class="w-4 h-4"></i>
@@ -412,15 +416,29 @@
           </div>
         </div>
 
+        <!-- Blocked / Closed Notice (shown if RSVP locked or invalid event key) -->
+        <div id="rsvpBlockedContainer" class="hidden p-8 text-center space-y-3">
+          <div id="rsvpBlockedIcon" class="w-14 h-14 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+            <i data-lucide="lock" class="w-7 h-7"></i>
+          </div>
+          <h3 id="rsvpBlockedTitle" class="text-lg font-extrabold text-slate-900">קבלת אישורי ההגעה סגורה</h3>
+          <p id="rsvpBlockedMessage" class="text-sm text-slate-600 max-w-sm mx-auto">לא ניתן לשלוח אישור הגעה דרך קישור זה כרגע. פנה למארגן האירוע לקבלת קישור מעודכן.</p>
+        </div>
+
         <!-- RSVP Form Body -->
         <div id="rsvpFormContainer" class="p-6 sm:p-7 space-y-5">
+          <!-- Anti-bot honeypot (invisible to real guests) -->
+          <div class="sr-only" aria-hidden="true">
+            <label for="rsvpWebsiteTrap">Website</label>
+            <input id="rsvpWebsiteTrap" type="text" tabindex="-1" autocomplete="off" value="" />
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label for="rsvpName" class="block text-xs font-bold text-slate-700 mb-1.5">שם מלא *</label>
               <input id="rsvpName" type="text" placeholder="לדוגמה: נועה ודניאל לוי" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
             </div>
             <div>
-              <label for="rsvpPhone" class="block text-xs font-bold text-slate-700 mb-1.5">טלפון נייד</label>
+              <label for="rsvpPhone" class="block text-xs font-bold text-slate-700 mb-1.5">טלפון נייד *</label>
               <input id="rsvpPhone" type="tel" dir="ltr" placeholder="050-0000000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-right focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500" />
             </div>
           </div>
@@ -766,6 +784,27 @@
           </div>
         </div>
 
+        <div class="pt-2 border-t border-slate-100 space-y-2.5">
+          <p class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5 text-teal-600"></i>
+            <span>אבטחת קישור האירוע ומניעת ספאם</span>
+          </p>
+          <div class="flex items-center gap-2">
+            <div class="flex-1">
+              <label for="setAccessKey" class="block text-[11px] font-medium text-slate-600 mb-1">מפתח ייחודי לאירוע (מצורף אוטומטית לקישור)</label>
+              <input id="setAccessKey" type="text" dir="ltr" readonly class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-mono text-slate-800 text-left" />
+            </div>
+            <button id="btnRotateAccessKey" type="button" class="mt-4 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition shrink-0">
+              החלף מפתח
+            </button>
+          </div>
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-xs font-semibold text-slate-700">אפשר קבלת אישורי הגעה חדשים (כבה לנעילת הטופס)</span>
+            <input id="setRsvpOpen" type="checkbox" checked class="w-4 h-4 accent-teal-600 rounded" />
+          </label>
+          <p class="text-[11px] text-slate-500">החלפת מפתח מבטלת מיד קישורים ישנים שהופצו. כל מספר טלפון מוגבל לאישור אחד (ללא כפילויות).</p>
+        </div>
+
         <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
           <span class="text-xs text-slate-500">רוצה להתחיל מרשימה נקייה?</span>
           <button id="btnClearAllGuests" type="button" class="text-xs font-bold text-rose-600 hover:text-rose-700 underline underline-offset-2">נקה רשימת מוזמנים לדוגמה</button>
@@ -837,6 +876,8 @@
           location: 'גן האירועים הירוק, כרמיאל',
           mapUrl: '',
           imageUrl: '',
+          accessKey: 'ev26k9m4',
+          rsvpOpen: true,
           capacity: 40,
           message: 'איזה כיף להזמין אתכם לחגוג איתנו! אשרו הגעה בלחיצה כדי שנוכל להיערך כמו שצריך.',
           baseUrl: '',
@@ -1034,7 +1075,8 @@
           status: guest.status || 'pending',
           notes: guest.notes || '',
           updatedAt: guest.updatedAt || formatTimestamp(),
-          createdAt: guest.createdAt || Date.now()
+          createdAt: guest.createdAt || Date.now(),
+          eventKey: guest.eventKey || getEffectiveEventKey()
         };
         return fbDb.collection('guests').doc(guest.id).set(docData, { merge: true }).catch(function (err) {
           console.error('dbSaveGuest error:', err);
@@ -1059,6 +1101,8 @@
           location: state.event.location || '',
           mapUrl: state.event.mapUrl || '',
           imageUrl: state.event.imageUrl || '',
+          accessKey: state.event.accessKey || 'ev26k9m4',
+          rsvpOpen: state.event.rsvpOpen !== false,
           capacity: Number(state.event.capacity) || 40,
           message: state.event.message || '',
           baseUrl: state.event.baseUrl || '',
@@ -1172,6 +1216,48 @@
         return digits;
       }
 
+      function generateAccessKey() {
+        const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+        let out = '';
+        for (let i = 0; i < 8; i++) {
+          out += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return out;
+      }
+
+      function getUrlAccessKey() {
+        try {
+          const params = new URLSearchParams(window.location.search || '');
+          const fromSearch = (params.get('k') || '').trim();
+          if (fromSearch) return fromSearch;
+        } catch (e) {}
+        const hash = window.location.hash || '';
+        const match = hash.match(/[?&]k=([^&]+)/i);
+        return match ? decodeURIComponent(match[1]).trim() : '';
+      }
+
+      function getEffectiveEventKey() {
+        if (!guestLockedMode) {
+          return (state.event && state.event.accessKey) ? state.event.accessKey : 'ev26k9m4';
+        }
+        return getUrlAccessKey() || ((state.event && state.event.accessKey) ? state.event.accessKey : '');
+      }
+
+      function updateLockButtonUI() {
+        const btn = document.getElementById('btnToggleRsvpLock');
+        const txt = document.getElementById('btnToggleRsvpLockText');
+        if (!btn || !txt) return;
+        const isOpen = state.event.rsvpOpen !== false;
+        if (isOpen) {
+          btn.className = 'px-3.5 py-2.5 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 text-white text-xs sm:text-sm font-semibold border border-emerald-300/30 transition flex items-center gap-1.5';
+          btn.innerHTML = '<i data-lucide="unlock" class="w-4 h-4"></i><span id="btnToggleRsvpLockText">אישורים פתוחים</span>';
+        } else {
+          btn.className = 'px-3.5 py-2.5 rounded-xl bg-rose-500/35 hover:bg-rose-500/50 text-white text-xs sm:text-sm font-semibold border border-rose-300/40 transition flex items-center gap-1.5';
+          btn.innerHTML = '<i data-lucide="lock" class="w-4 h-4"></i><span id="btnToggleRsvpLockText">אישורים נעולים</span>';
+        }
+        if (window.lucide) window.lucide.createIcons();
+      }
+
       function buildShareLink(guestId) {
         const customBase = (state.event.baseUrl || '').trim().split('#')[0].split('?')[0];
         let base = customBase;
@@ -1180,7 +1266,9 @@
           base = loc.startsWith('http') ? loc : 'https://my-event-rsvp.example';
         }
         base = base.replace(/\/$/, '');
-        return guestId ? base + '/#rsvp=' + encodeURIComponent(guestId) : base + '/#rsvp';
+        const key = (state.event.accessKey || 'ev26k9m4').trim();
+        const keyParam = '?k=' + encodeURIComponent(key);
+        return guestId ? base + '/' + keyParam + '#rsvp=' + encodeURIComponent(guestId) : base + '/' + keyParam;
       }
 
       function buildInviteMessage(guest) {
@@ -1301,6 +1389,7 @@
         document.getElementById('bannerDateTime').textContent =
           formatHebrewDate(state.event.date) + (state.event.time ? ' • ' + state.event.time : '');
         document.getElementById('bannerLocation').querySelector('span').textContent = state.event.location || 'מיקום טרם נקבע';
+        updateLockButtonUI();
       }
 
       function renderStatsAndChart() {
@@ -1539,10 +1628,32 @@
         }
 
         applyGuestTheme();
+        const blockedBox = document.getElementById('rsvpBlockedContainer');
+        const formBox = document.getElementById('rsvpFormContainer');
+        const successBox = document.getElementById('rsvpSuccessContainer');
+        const isClosed = state.event.rsvpOpen === false;
+        const expectedKey = (state.event.accessKey || '').trim();
+        const urlKey = getUrlAccessKey();
+        const isInvalidKey = guestLockedMode && expectedKey && urlKey !== expectedKey;
+
+        if (guestLockedMode && (isClosed || isInvalidKey)) {
+          formBox.classList.add('hidden');
+          successBox.classList.add('hidden');
+          blockedBox.classList.remove('hidden');
+          document.getElementById('rsvpBlockedTitle').textContent = isClosed
+            ? 'קבלת אישורי ההגעה לאירוע נסגרה'
+            : 'קישור ההזמנה אינו תקף או שפג תוקפו';
+          document.getElementById('rsvpBlockedMessage').textContent = isClosed
+            ? 'תודה רבה! ההרשמה לאירוע הסתיימה. לעדכון דחוף ניתן ליצור קשר ישירות עם מארגן האירוע.'
+            : 'נראה שהקישור שפתחת חסר מפתח גישה או שהוחלף בקישור חדש. בקש ממארגן האירוע את הקישור העדכני.';
+          if (window.lucide) window.lucide.createIcons();
+          return;
+        }
+        blockedBox.classList.add('hidden');
         if (preserveInputs) return;
         const guest = state.guests.find(function (g) { return g.id === previewGuestId; });
-        document.getElementById('rsvpFormContainer').classList.remove('hidden');
-        document.getElementById('rsvpSuccessContainer').classList.add('hidden');
+        formBox.classList.remove('hidden');
+        successBox.classList.add('hidden');
         document.getElementById('rsvpErrorMsg').classList.add('hidden');
 
         if (guest) {
@@ -2039,6 +2150,8 @@
         document.getElementById('setMapUrl').value = state.event.mapUrl || '';
         document.getElementById('setMessage').value = state.event.message || '';
         document.getElementById('setImageUrl').value = state.event.imageUrl || '';
+        document.getElementById('setAccessKey').value = state.event.accessKey || 'ev26k9m4';
+        document.getElementById('setRsvpOpen').checked = state.event.rsvpOpen !== false;
         updateSettingsImagePreview(state.event.imageUrl || '');
         document.getElementById('setBaseUrl').value = state.event.baseUrl || '';
         document.getElementById('setWebhookUrl').value = state.event.webhookUrl || '';
@@ -2059,6 +2172,8 @@
         state.event.mapUrl = document.getElementById('setMapUrl').value.trim();
         state.event.message = document.getElementById('setMessage').value.trim();
         state.event.imageUrl = document.getElementById('setImageUrl').value.trim();
+        state.event.accessKey = document.getElementById('setAccessKey').value.trim() || 'ev26k9m4';
+        state.event.rsvpOpen = document.getElementById('setRsvpOpen').checked;
         state.event.baseUrl = document.getElementById('setBaseUrl').value.trim();
         state.event.webhookUrl = document.getElementById('setWebhookUrl').value.trim();
         saveState();
@@ -2066,6 +2181,20 @@
         document.getElementById('settingsModal').classList.add('hidden');
         renderAll();
         showToast(fbEnabled ? 'פרטי האירוע נשמרו וסונכרנו לכל המכשירים!' : 'פרטי האירוע נשמרו!');
+      });
+
+      document.getElementById('btnToggleRsvpLock').addEventListener('click', function () {
+        state.event.rsvpOpen = state.event.rsvpOpen === false;
+        saveState();
+        dbSaveEvent();
+        updateLockButtonUI();
+        showToast(state.event.rsvpOpen ? 'קבלת אישורי ההגעה נפתחה!' : 'קבלת אישורי ההגעה ננעלה — אורחים לא יכולים לשלוח טופס חדש');
+      });
+
+      document.getElementById('btnRotateAccessKey').addEventListener('click', function () {
+        const nextKey = generateAccessKey();
+        document.getElementById('setAccessKey').value = nextKey;
+        showToast('נוצר מפתח חדש! לחץ "שמור הגדרות" כדי לבטל קישורים ישנים');
       });
 
       document.getElementById('btnClearAllGuests').addEventListener('click', function () {
@@ -2207,20 +2336,52 @@
       });
 
       document.getElementById('btnSubmitRsvp').addEventListener('click', function () {
+        // 1. Honeypot bot check
+        const trap = document.getElementById('rsvpWebsiteTrap');
+        if (trap && trap.value.trim() !== '') {
+          return;
+        }
+
         const name = document.getElementById('rsvpName').value.trim();
         const phone = document.getElementById('rsvpPhone').value.trim();
-        const notes = document.getElementById('rsvpNotes').value.trim();
+        const notes = document.getElementById('rsvpNotes').value.trim().slice(0, 200);
         const errEl = document.getElementById('rsvpErrorMsg');
 
-        if (!name) {
-          errEl.textContent = 'נא להזין שם מלא כדי שנדע מי מאשר הגעה.';
+        // 2. Validate name & phone
+        if (name.length < 2 || name.length > 60) {
+          errEl.textContent = 'נא להזין שם מלא תקין (2 עד 60 תווים).';
           errEl.classList.remove('hidden');
           return;
         }
+        const normPhone = normalizeIsraeliPhone(phone);
+        if (normPhone.length < 9 || normPhone.length > 15) {
+          errEl.textContent = 'נא להזין מספר טלפון נייד תקין (נדרש למניעת כפילויות).';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        // 3. 30-second anti-spam cooldown in guest mode
+        if (guestLockedMode) {
+          try {
+            const lastTs = parseInt(localStorage.getItem('rsvp_last_submit_ts') || '0', 10);
+            const diffSec = Math.floor((Date.now() - lastTs) / 1000);
+            if (lastTs && diffSec < 30) {
+              errEl.textContent = 'אישור כבר נשלח הרגע. ניתן לעדכן שוב בעוד ' + (30 - diffSec) + ' שניות.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+            localStorage.setItem('rsvp_last_submit_ts', String(Date.now()));
+          } catch (e) {}
+        }
+
         errEl.classList.add('hidden');
 
         const confirmedCount = rsvpSelectedStatus === 'declined' ? 0 : rsvpCount;
-        let guest = state.guests.find(function (g) { return g.id === previewGuestId; });
+        // Deduplicate by personal guest ID or normalized phone ID (1 record per phone!)
+        const phoneDocId = 'p_' + normPhone;
+        let guest = state.guests.find(function (g) {
+          return g.id === previewGuestId || g.id === phoneDocId || normalizeIsraeliPhone(g.phone) === normPhone;
+        });
 
         if (guest) {
           guest.name = name;
@@ -2229,9 +2390,10 @@
           guest.confirmedCount = confirmedCount;
           guest.notes = notes;
           guest.updatedAt = formatTimestamp();
+          guest.eventKey = getEffectiveEventKey();
         } else {
           guest = {
-            id: 'g_' + Date.now(),
+            id: (previewGuestId && previewGuestId !== 'new') ? previewGuestId : phoneDocId,
             name: name,
             phone: phone,
             group: 'חברים',
@@ -2239,7 +2401,8 @@
             confirmedCount: confirmedCount,
             status: rsvpSelectedStatus,
             notes: notes,
-            updatedAt: formatTimestamp()
+            updatedAt: formatTimestamp(),
+            eventKey: getEffectiveEventKey()
           };
           state.guests.unshift(guest);
           previewGuestId = guest.id;
